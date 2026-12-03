@@ -8,7 +8,7 @@ Meeting Note-Taker is **portable**:
 
 ## 1. Download and extract
 
-1. Download `MeetingNoteTaker-2.2-win64.zip` from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
+1. Download `MeetingNoteTaker-2.3-win64.zip` from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
 2. Right-click the ZIP and choose **Extract All**. Pick a folder that only you can read, because it will hold your recordings. For example `C:\Users\<you>\Documents\Meeting Note-Taker`, or a USB drive.
 
 The extracted folder:

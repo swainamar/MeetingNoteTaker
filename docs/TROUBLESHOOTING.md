@@ -66,6 +66,14 @@ winget install --id Gyan.FFmpeg -e
 **The wrong screen or a black video is recorded**
 Use **Choose screen / area…** on the Dashboard and pick the screen from the previews. The previews come from the same capture method as the recording. A black video can happen with some remote desktop or virtual machine sessions, where Desktop Duplication isn't available.
 
+**A recorded window is black or frozen**
+- **Frozen:** the window was minimized. While minimized, the video repeats its last picture. Keep the window open; it can be behind other windows.
+- **Black:** the app blocks capture (DRM video, some banking or password apps), or it runs as administrator. Record its screen or an area instead.
+- **Missing:** the window was closed before the recording started. The other sources are still recorded, and a message names the missing one.
+
+**The combined video is not created, only separate files**
+If combining the sources fails (for example the disk is full), the app keeps each source as its own `meeting_video_N_….mp4` so nothing is lost. The reason is in `meetings\notetaker.log`.
+
 **The video is out of sync**
 The video starts when you choose the screen, and the offset is applied automatically. If it still drifts, lower the frame rate (5 fps) and check the CPU isn't at 100 %.
 

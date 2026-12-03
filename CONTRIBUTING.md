@@ -38,7 +38,8 @@ This builds the portable app in place: the `MeetingNoteTaker\runtime` folder and
 | `meeting_notes.py` / `live_notes.py` | Transcription and notes (batch / live) |
 | `lang_guard.py` / `indic_asr.py` | Language guard and IndicConformer (Odia) |
 | `speakers.py` | Speaker separation, merging, voice profiles, "Who was speaking?" |
-| `screen_rec.py` / `screen_picker.py` | FFmpeg screen recording, screen/area picker |
+| `screen_rec.py` / `screen_picker.py` | FFmpeg screen recording (several sources, combined or separate videos), screen/area/window picker |
+| `window_capture.py` | Window list, previews and capture with plain Win32 calls (PrintWindow) |
 | `enterprise.py` | Meeting metadata, retention, action items, export, audit log, Outlook |
 | `ui_dialogs.py` / `theme.py` | Settings and Meetings pages, styling and high-DPI |
 | `settings.py` | Defaults, settings file, Windows helpers |

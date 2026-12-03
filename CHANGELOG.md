@@ -2,6 +2,28 @@
 
 All notable changes to Meeting Note-Taker.
 
+## [2.3] - 2026-12-02
+
+### Added
+- **Record several things at once.** Tick up to 4 sources in "What should be recorded?":
+  whole screens, areas of a screen, and app windows.
+- **Record a single app window** (Teams, PowerPoint, a browser…). The window is recorded even
+  when other windows cover it, and it is followed when you move it. Uses built-in Windows
+  functions only: nothing extra to install.
+- **One combined video or separate videos.** With several sources, choose one video with the
+  sources side by side (2 × 2 grid for 3–4), or a separate video for each source. Both have the
+  call audio. Set the default in **Settings → Audio & AI**; the picker can change it each time.
+- The picker shows the open windows with previews in a new **Windows** tab, and the chosen
+  sources as removable chips. Double-click a screen or window to record only that.
+- "Remember my choice" also remembers windows. They are found again in later meetings by app
+  (and title), even after the app was restarted.
+
+### Changed
+- The picker no longer starts recording on a single click: tick the sources, then click
+  **Start recording**. Clicking anything stops the 20-second countdown.
+- **▶ Play video** asks which video to open when a meeting has more than one.
+- Retention and "Delete audio" also remove the separate videos.
+
 ## [2.2] - 2026-11-23
 
 ### Added

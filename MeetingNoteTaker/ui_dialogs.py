@@ -347,8 +347,19 @@ class SettingsDialog:
         ttk.Combobox(sf_, textvariable=self.v_screen_fps, values=["2", "5", "10", "15"], state="readonly",
                      width=5).pack(side="left", padx=4)
         r += 1
+        of_ = ttk.Frame(f)
+        of_.grid(row=r, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(of_, text="Several screens / windows:").pack(side="left")
+        self.out_labels = {"combined": "One combined video (side by side)",
+                           "separate": "Separate video for each"}
+        self.v_screen_out = tk.StringVar(value=self.out_labels.get(
+            self.current.get("screen_output", "combined"), self.out_labels["combined"]))
+        ttk.Combobox(of_, textvariable=self.v_screen_out, values=list(self.out_labels.values()),
+                     state="readonly", width=32).pack(side="left", padx=4)
+        r += 1
         ttk.Label(f, text=("Captures everything on that screen, including notifications. "
-                           "About 0.2-0.7 GB per hour." if has_ff else
+                           "Use the picker (Choose…) to record several screens, areas or windows. "
+                           "About 0.2-0.7 GB per hour per source." if has_ff else
                            "Needs FFmpeg: download the portable ZIP again (or 'winget install ffmpeg')."),
                   style="Muted.TLabel").grid(row=r, column=0, columnspan=2, sticky="w")
 
@@ -524,7 +535,12 @@ class SettingsDialog:
                 self.mon_labels.index(self.v_screen_mon.get()) if self.v_screen_mon.get() in self.mon_labels
                 else 0) == int(self.current.get("screen_monitor", 0) or 0) else None,
             "start_with_windows": self.v_startup.get(),
+            "screen_output": next((k for k, v in self.out_labels.items() if v == self.v_screen_out.get()),
+                                  "combined"),
         })
+        # a different screen picked here replaces the picker's multi-source choice
+        if updated["screen_monitor"] != int(self.current.get("screen_monitor", 0) or 0):
+            updated["screen_sources"] = None
         r_meet, r_audio = updated["meeting_retention_days"], updated["audio_retention_days"]
         if (r_meet and r_meet != self.current.get("meeting_retention_days")) or \
                 (r_audio and r_audio != self.current.get("audio_retention_days")):
@@ -676,7 +692,7 @@ class HistoryWindow:
         has_n = (folder / "notes.md").exists() or (folder / "claude_prompt.md").exists()
         has_t = (folder / "transcript.md").exists()
         has_a = any(folder.glob("audio_*.wav"))
-        flags = ("N" if has_n else "-") + ("T" if has_t else "-") + ("A" if has_a else "-")             + ("V" if (folder / "meeting_video.mp4").exists() else "")
+        flags = ("N" if has_n else "-") + ("T" if has_t else "-") + ("A" if has_a else "-")             + ("V" if any(folder.glob("meeting_video*.mp4")) else "")
         secs = ent.meeting_seconds(folder)
         blob = title.lower()
         for fn in ("notes.md", "transcript.md"):
@@ -707,11 +723,16 @@ class HistoryWindow:
     def _play_video(self):
         if not self.selected:
             return
-        v = self.selected / "meeting_video.mp4"
-        if v.exists():
-            _open_path(v)
-        else:
+        vids = sorted(self.selected.glob("meeting_video*.mp4"))
+        if not vids:
             self.lbl_status.config(text="No screen recording for this meeting.")
+        elif len(vids) == 1:
+            _open_path(vids[0])
+        else:                                   # one video per screen / window: let the user pick
+            m = tk.Menu(self.lbl_status, tearoff=0)
+            for v in vids:
+                m.add_command(label=v.name, command=lambda p=v: _open_path(p))
+            m.tk_popup(m.winfo_pointerx(), m.winfo_pointery())
 
     def _export(self):
         if not self.selected:
@@ -842,7 +863,7 @@ class HistoryWindow:
     def _delete_audio(self):
         if not self.selected:
             return
-        wavs = [*self.selected.glob("audio_*.wav"), *self.selected.glob("meeting_video.mp4")]
+        wavs = [*self.selected.glob("audio_*.wav"), *self.selected.glob("meeting_video*.mp4")]
         if not wavs:
             self.lbl_status.config(text="No recordings (audio / video) in this meeting folder.")
             return

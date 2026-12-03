@@ -41,7 +41,7 @@ import ui_dialogs as ui
 from teams_autorecorder import (END_AFTER_S, MEETING_APPS, MIN_KEEP_S, START_AFTER_S,
                                 Processor, Recorder, meeting_in_call)
 
-VERSION = "2.2"
+VERSION = "2.3"
 APP_NAME = "Meeting Note-Taker"
 DEFAULT_TITLES = ("", "Meeting")
 MODES = ("🎙  Audio only", "🖥  Audio + screen")
@@ -875,7 +875,11 @@ class App:
             if self.s.get("screen_ask", True):
                 self._ask_screen_for(self.rec)          # audio keeps recording meanwhile
             else:
-                self._start_screen(self.rec, self._saved_target())
+                target = self._target_now(self._saved_target())
+                if not target:                          # remembered windows are all closed
+                    target = {"sources": [{"kind": "screen", "monitor": 0, "area": None}]}
+                    self.flash("The remembered windows are not open: recording Screen 1 instead.")
+                self._start_screen(self.rec, target)
         self.audit("recording_started", meeting=folder.name, auto=auto, app=self.app_now or "",
                    mode="audio+screen" if self.s.get("screen_record") else "audio")
         if self.s.get("outlook_integration", True):
@@ -890,7 +894,22 @@ class App:
 
     # ------------------------------------------------------- record mode / screen
     def _saved_target(self) -> dict:
-        return {"monitor": int(self.s.get("screen_monitor", 0) or 0), "area": self.s.get("screen_area")}
+        out = self.s.get("screen_output", "combined")
+        if self.s.get("screen_sources"):
+            return {"sources": self.s["screen_sources"], "output": out}
+        return {"sources": [{"kind": "screen", "monitor": int(self.s.get("screen_monitor", 0) or 0),
+                             "area": self.s.get("screen_area")}], "output": out}
+
+    def _target_now(self, target: dict) -> dict | None:
+        """The saved target with remembered windows found again (window handles change)."""
+        if not any(s.get("kind") == "window" for s in screen_rec.sources_of(target)):
+            return target
+        try:
+            import window_capture
+            wins = window_capture.list_windows()
+        except (ImportError, OSError):
+            wins = []
+        return screen_picker.resolve(target, [], wins)
 
     def _update_target_label(self):
         if not self.s.get("screen_record"):
@@ -919,8 +938,13 @@ class App:
         self._update_target_label()
 
     def _remember_target(self, target: dict, ask: bool | None = None):
-        self.s["screen_monitor"] = int(target.get("monitor", 0))
-        self.s["screen_area"] = target.get("area")
+        srcs = screen_rec.sources_of(target)
+        self.s["screen_sources"] = srcs
+        self.s["screen_output"] = screen_rec.output_of(target)
+        first = next((s for s in srcs if s.get("kind") != "window"), None)
+        if first:                                  # also kept in the 2.2 keys
+            self.s["screen_monitor"] = int(first.get("monitor") or 0)
+            self.s["screen_area"] = first.get("area")
         if ask is not None:
             self.s["screen_ask"] = ask
             self.ask_var.set(ask)
@@ -928,18 +952,24 @@ class App:
         self._update_target_label()
 
     def _with_screens(self, then):
-        """Grab previews in the background, then call then(screens) on the Tk thread."""
-        self.flash("Getting screen previews…")
+        """Grab screen and window previews in the background, then call
+        then(screens, windows) on the Tk thread."""
+        self.flash("Getting screen and window previews…")
 
         def work():
-            screens = screen_picker.grab_screens()
-            self.later(lambda: then(screens))
+            screens, windows = screen_picker.grab_all()
+            self.later(lambda: then(screens, windows))
         threading.Thread(target=work, daemon=True).start()
 
+    def _picker(self, screens, windows, done, **kw):
+        screen_picker.ScreenPicker(self.root, screens, self._saved_target(), done, windows=windows,
+                                   output=self.s.get("screen_output", "combined"),
+                                   exclude_capture=self.s.get("exclude_capture", False), **kw)
+
     def choose_target(self):
-        """Pick the default screen / area outside a recording."""
-        def show(screens):
-            if not screens:
+        """Pick the default screens / areas / windows outside a recording."""
+        def show(screens, windows):
+            if not screens and not windows:
                 messagebox.showwarning(APP_NAME, "No screen could be captured (is FFmpeg installed?).",
                                        parent=self.root)
                 return
@@ -950,19 +980,17 @@ class App:
                     if not self.s.get("screen_record"):
                         self.mode_var.set(MODES[1])
                         self._on_mode_change()
-            screen_picker.ScreenPicker(self.root, screens, self._saved_target(), done,
-                                           timeout_s=None, intro="Choose what to record when the "
-                                           "screen is recorded.",
-                                           exclude_capture=self.s.get("exclude_capture", False))
+            self._picker(screens, windows, done, timeout_s=None, action_text="Save choice",
+                         intro="Choose what to record when the screen is recorded.")
         self._with_screens(show)
 
     def _ask_screen_for(self, rec):
         rec.screen_pending = True
 
-        def show(screens):
+        def show(screens, windows):
             if self.rec is not rec:                    # recording already ended
                 return
-            if not screens:
+            if not screens and not windows:
                 rec.screen_pending = False
                 self.flash("Screen recording unavailable: no screen could be captured.")
                 return
@@ -976,14 +1004,12 @@ class App:
                 else:
                     self.flash("Recording audio only for this call.")
                 self.refresh()
-            screen_picker.ScreenPicker(self.root, screens, self._saved_target(), done, timeout_s=20,
-                                       exclude_capture=self.s.get("exclude_capture", False))
+            self._picker(screens, windows, done, timeout_s=20)
         self._with_screens(show)
 
     def _start_screen(self, rec, target: dict):
-        sr = screen_rec.ScreenRecorder(rec.folder, monitor=int(target.get("monitor", 0)),
-                                       fps=int(self.s.get("screen_fps", 5) or 5),
-                                       area=target.get("area"), audio_t0=rec.t0)
+        sr = screen_rec.MultiRecorder(rec.folder, target, fps=int(self.s.get("screen_fps", 5) or 5),
+                                      audio_t0=rec.t0)
         if sr.start():
             rec.screen = sr
             if rec.paused.is_set():
@@ -991,6 +1017,9 @@ class App:
             ent.write_meta(rec.folder, screen_target=target)
             self.audit("screen_recording_started", meeting=rec.folder.name,
                        target=screen_picker.describe(target))
+            if sr.skipped or sr.error:
+                self.flash("Some sources are not recorded: "
+                           + "; ".join(sr.skipped + ([sr.error] if sr.error else [])))
         else:
             self.flash("Screen recording could not start: " + (sr.error or "FFmpeg missing"))
         self.refresh()
@@ -1091,13 +1120,17 @@ class App:
         self.refresh()
 
     def _finish_video(self, sr, folder: Path):
-        """Join the screen segments with the call audio in the background."""
+        """Join the screen segments with the call audio in the background
+        (several sources: one combined video or one video per source)."""
         def work():
-            out = sr.finalize()
-            if out:
-                ent.write_meta(folder, video=out.name)
-                self.audit("screen_video_saved", meeting=folder.name, size_bytes=out.stat().st_size)
-                self.later(lambda: self.flash(f"Screen recording saved: {out.name}"))
+            outs = sr.finalize()
+            if outs:
+                ent.write_meta(folder, video=outs[0].name, videos=[o.name for o in outs])
+                self.audit("screen_video_saved", meeting=folder.name, files=len(outs),
+                           size_bytes=sum(o.stat().st_size for o in outs))
+                msg = (f"Screen recording saved: {outs[0].name}" if len(outs) == 1
+                       else f"{len(outs)} screen videos saved.")
+                self.later(lambda: self.flash(msg))
             else:
                 self.later(lambda: self.flash("Screen recording could not be saved (see log)."))
             self.later(self.refresh_data)

@@ -48,23 +48,45 @@ Choose the **record mode** next to **● Start**, or under **Record** on the Das
 - **🎙 Audio only:** produces the transcript and notes.
 - **🖥 Audio + screen:** also produces `meeting_video.mp4`, with the screen and the call audio in sync.
 
-With **Audio + screen**, the audio starts at once and a **"What should be recorded?"** window opens:
+With **Audio + screen**, the audio starts at once and a **"What should be recorded?"** window opens.
+Tick **up to 4 sources**, in any mix, then click **Start recording**:
 
-<img src="images/screen_picker.png" alt="Screen picker" width="800">
+<img src="images/screen_picker.png" alt="Screen picker: screens tab" width="800">
 
-- **Record this screen:** records the whole screen. Each screen shows a live preview with its real resolution.
-- **Select area…:** drag a rectangle, like the Snipping Tool, to record only that part. The pixel size is shown while you drag.
+- **Screens tab:**
+  - **Whole screen:** records the whole screen. Each screen shows a live preview with its real resolution.
+  - **＋ Add area…:** drag a rectangle, like the Snipping Tool, to record only that part. The pixel size is shown while you drag. You can add several areas, also on the same screen.
 
-  <img src="images/area_select.png" alt="Area selector" width="700">
+    <img src="images/area_select.png" alt="Area selector" width="700">
 
+- **Windows tab:** the open app windows with a preview. Click one to tick it.
+
+  <img src="images/screen_picker_windows.png" alt="Screen picker: windows tab" width="800">
+
+  - A window is recorded **even when other windows cover it**, and it is followed when you move or resize it.
+  - Keep it open: while a window is **minimized**, the video repeats its last picture.
+  - Some apps can't be recorded and come out black: DRM video, some protected apps, and apps running as administrator.
+- **Double-click** a screen or window to record only that one, straight away.
+- The chosen sources are shown at the bottom. Click **✕** to remove one.
 - **Audio only this time:** skips the video for this call.
-- **Remember my choice and don't ask again:** always records this screen or area. Change it later with **Choose screen / area…** on the Dashboard, or tick **Ask which screen or area each time** again.
+- **Remember my choice and don't ask again:** always records the same sources. Remembered windows are found again in later meetings by their app (for example Teams), even after it was restarted. Change it later with **Choose screen / area…** on the Dashboard, or tick **Ask which screen or area each time** again.
 
-If nobody answers within 20 seconds, as with an auto-recorded call when you are away, the last choice is used.
+If nobody answers within 20 seconds, as with an auto-recorded call when you are away, the last choice is used. Clicking anything in the window stops the countdown.
 
-Video settings are in **Settings → Audio & AI**: the default screen and the frame rate (5 fps is plenty for slides). The video is at most 1920 px wide.
+### Several sources: one video or separate videos
 
-> The video captures everything in the chosen area, including pop-up notifications. Windows marked "hide from screen sharing" are not captured.
+With more than one source, choose how they are saved:
+
+| Choice | Result |
+|---|---|
+| **One combined video (side by side)** | `meeting_video.mp4`: 2 sources side by side, 3–4 sources in a 2 × 2 grid. Easiest to watch back. |
+| **Separate video for each** | `meeting_video_1_….mp4`, `meeting_video_2_….mp4`, … one per source, each at full sharpness. |
+
+Every video has the call audio. Set the default in **Settings → Audio & AI → Several screens / windows**; the picker can change it for each call. **▶ Play video** on the Meetings page asks which video to open when there are several.
+
+Video settings are in **Settings → Audio & AI**: the default screen, the frame rate (5 fps is plenty for slides) and the several-sources choice. Each video is at most 1920 px wide. Each extra source adds about 0.1–0.3 GB per hour and some CPU.
+
+> The video captures everything in the chosen screens, areas and windows, including pop-up notifications. Windows marked "hide from screen sharing" are not captured.
 
 ## Naming the speakers
 

@@ -55,6 +55,9 @@ DEFAULT_SETTINGS = {
     "screen_area": None,       # [x, y, w, h] fractions of that screen; None = whole screen
     "screen_ask": True,        # show "What should be recorded?" each time the screen is recorded
     "screen_fps": 5,           # frames per second (5 is plenty for slides / screen share)
+    # ---- V2.3 ----
+    "screen_sources": None,    # several screens / areas / windows (see screen_rec.py); None = screen_monitor
+    "screen_output": "combined",   # several sources: "combined" = one video (grid), "separate" = one each
     "start_with_windows": False,   # open the compact recorder when you sign in
 }
 

@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows)](#requirements)
 [![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/windows/)
-[![Version](https://img.shields.io/badge/version-2.2-2563EB)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.3-2563EB)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Quick start](#quick-start) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md)
@@ -34,7 +34,7 @@
 | | |
 |---|---|
 | 🎙 **Auto-record calls** | Starts when Teams, Zoom or another watched app uses the microphone, and stops when the call ends. |
-| 🖥 **Audio + screen** | Optional screen recording: a whole screen or a selected area, in sync with the audio, saved as `meeting_video.mp4`. |
+| 🖥 **Audio + screen** | Optional screen recording in sync with the audio: whole screens, selected areas and app windows, up to 4 at once, as one combined video or a separate video each. |
 | 🗣 **Speaker names** | Separates the voices and asks "Who was speaking?" once. Saved voice profiles name people automatically next time. |
 | 🌏 **Indian languages** | Odia and 21 more Indian languages through IndicConformer. A language guard stops Whisper from writing Odia speech in Chinese or Korean script. |
 | 📝 **Notes templates** | Executive minutes, 1:1, incident handoff and technical architecture. You can also write your own. |
@@ -49,8 +49,8 @@
 | Meetings: notes and transcript | Action items across all meetings |
 |---|---|
 | <img src="docs/images/meetings.png" alt="Meetings page"> | <img src="docs/images/action_items.png" alt="Action items page"> |
-| **Choose what to record** (multi-monitor) | **Record only part of a screen** |
-| <img src="docs/images/screen_picker.png" alt="Screen picker"> | <img src="docs/images/area_select.png" alt="Area selector"> |
+| **Choose screens and areas** (multi-monitor) | **Or pick app windows** (up to 4 sources) |
+| <img src="docs/images/screen_picker.png" alt="Screen picker"> | <img src="docs/images/screen_picker_windows.png" alt="Window picker"> |
 | **Saved voice profiles** | **Settings** |
 | <img src="docs/images/voices.png" alt="Voices page"> | <img src="docs/images/settings.png" alt="Settings page"> |
 
@@ -60,7 +60,7 @@
 
 **Portable: no installation, no admin rights, no Python, no NVIDIA card needed.**
 
-1. **Download** `MeetingNoteTaker-2.2-win64.zip` (164 MB) from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
+1. **Download** `MeetingNoteTaker-2.3-win64.zip` (about 165 MB) from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
 2. **Extract it** to a folder of your own, for example `Documents\Meeting Note-Taker`. Right-click the ZIP and choose **Extract All**.
 3. **Double-click `MeetingNoteTaker.exe`.**
 4. **Keep it handy.** Right-click `MeetingNoteTaker.exe` and choose **Pin to taskbar** or **Pin to Start**. For a desktop icon, choose **Show more options → Send to → Desktop (create shortcut)**. Once pinned, it works like Word or Excel.

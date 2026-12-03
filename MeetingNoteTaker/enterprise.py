@@ -164,8 +164,8 @@ def apply_retention(out_dir: Path, audio_days: int, meeting_days: int, audit_on:
                 meet_n += 1
             continue
         if audio_days and age >= audio_days:
-            for w in [*folder.glob("audio_*.wav"), *folder.glob("meeting_video.mp4"),
-                      *folder.glob("screen_*.mkv")]:
+            for w in [*folder.glob("audio_*.wav"), *folder.glob("meeting_video*.mp4"),
+                      *folder.glob("screen_*.mkv"), *folder.glob("src*_*.mkv")]:
                 try:
                     size = w.stat().st_size
                     w.unlink()
