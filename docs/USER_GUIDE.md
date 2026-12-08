@@ -20,10 +20,17 @@
 
 ### Automatically
 
-Tick **Auto-record when a call starts** on the Dashboard. The app watches the meeting apps ticked in **Settings → General → Watched meeting apps**: Teams, Zoom, Webex, Slack, GoTo Meeting, RingCentral, Skype, and optionally browser meetings.
+The app notices a call when one of the meeting apps ticked in **Settings → General → Watched meeting apps** starts using a microphone: Teams, Zoom, Webex, Slack, GoTo Meeting, RingCentral, Skype, and optionally browser meetings. Choose what happens in **When a call starts** on the Dashboard:
 
-- **Start:** recording starts about 3 seconds after one of these apps turns on the microphone.
-- **Stop:** it stops about 8 seconds after the app releases the microphone.
+| Choice | Call starts | Call ends |
+|---|---|---|
+| **Ask me (popup)** (default) | About 3 seconds in, a popup in the bottom-right corner asks **Start recording** or **Not this call**. | About 8 seconds after the call ends, a popup asks **Stop and write notes** or **Keep recording**. With no answer it stops after 30 seconds. |
+| **Record automatically** | Recording starts by itself. | Recording stops by itself. |
+| **Do nothing** | Nothing; use **● Start**. | Nothing; use **■ Stop**. |
+
+- **Not this call** skips only the current call; the next call asks again.
+- If the call drops and comes back within a few seconds, the stop popup closes and the recording continues.
+- If you start recording yourself during a call, you are still asked when the call ends.
 - **Very short calls:** recordings under 15 seconds are discarded.
 
 ### Manually
@@ -114,6 +121,12 @@ After transcription, the notes are written with the selected **Notes template**:
 | Incident Handoff | Outages and on-call handovers |
 | Technical Architecture | Design reviews and ADR-style decisions |
 
+The notes are written by the AI chosen in **Settings → Audio & AI → AI meeting notes**. The default is the **built-in offline AI**: it runs on your PC, needs no internet and nothing to install, and takes about 1–3 minutes for a 30-minute meeting. The first time, download its model (2.5 GB) with **Download AI model** in the same section.
+
+- Untick **Write the summary, minutes and action items automatically** to keep only the transcript. Nothing opens when a recording stops.
+- **✨ Write notes** on the Meetings page writes the notes of any meeting later, or again with another template.
+- **Open in Claude…** copies the prompt to your clipboard and opens claude.ai, only when you click it.
+
 To change a template or add your own, go to **Settings → Glossary & Templates**. Add names, product terms and acronyms to the **Glossary** so the transcription spells them correctly.
 
 ## Meetings library
@@ -124,7 +137,7 @@ To change a template or add your own, go to **Settings → Glossary & Templates*
 - **Notes / Transcript tabs:** formatted previews. Pinned moments are shown with ★.
 - **Export notes (HTML / PDF):** a clean, print-ready page. Press **Ctrl+P → Save as PDF**.
 - **▶ Play video:** shown when the screen was recorded.
-- **Regenerate notes** with another template, or **Re-run speakers**.
+- **✨ Write notes** (again, or with another template), **Open in Claude…**, or **Re-run speakers**.
 - **Delete recordings:** deletes the audio and video and keeps the notes. **Delete meeting** deletes everything.
 
 The *Files* column shows **N** notes, **T** transcript, **A** audio and **V** screen video.
@@ -148,8 +161,8 @@ Turn on **Settings → General → Enable live transcription & key points**. The
 
 | Tab | Main options |
 |---|---|
-| **General** | Your name in transcripts, auto-record, hide windows during screen sharing, live transcription, speaker separation, max speakers, watched apps |
-| **Audio & AI** | Speaker and microphone devices, audio test, Whisper model, language or auto-detect languages, record mode, screen, area, frame rate, Claude/Ollama model |
+| **General** | Your name in transcripts, what to do when a call starts (ask / record / nothing), hide windows during screen sharing, live transcription, speaker separation, max speakers, watched apps |
+| **Audio & AI** | Speaker and microphone devices, audio test, Whisper model, language or auto-detect languages, record mode, screen, area, frame rate, AI meeting notes (on/off, engine, offline model download), Claude/Ollama model |
 | **Privacy & Compliance** | Delete audio after N days, delete meetings after N days, audit log, Outlook integration, start with Windows |
 | **Glossary & Templates** | Custom vocabulary, notes templates |
 

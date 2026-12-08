@@ -28,6 +28,7 @@ import traceback
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+import crash_guard as cg
 import enterprise as ent
 import indic_asr
 import live_notes as ln
@@ -41,7 +42,7 @@ import ui_dialogs as ui
 from teams_autorecorder import (END_AFTER_S, MEETING_APPS, MIN_KEEP_S, START_AFTER_S,
                                 Processor, Recorder, meeting_in_call)
 
-VERSION = "2.3"
+VERSION = "2.4"
 APP_NAME = "Meeting Note-Taker"
 DEFAULT_TITLES = ("", "Meeting")
 MODES = ("🎙  Audio only", "🖥  Audio + screen")
@@ -195,6 +196,126 @@ class MiniRecorder:
             pass
 
 
+CALL_MODES = {"ask": "Ask me (popup)", "auto": "Record automatically", "off": "Do nothing"}
+STOP_ASK_S = 30        # V2.4: the "call ended" popup stops the recording after this long
+
+
+class CallPrompt:
+    """V2.4: small always-on-top popup in the bottom-right corner, asking whether to start
+    recording a detected call, or to stop when the call has ended."""
+
+    def __init__(self, app: "App", kind: str, call: str):
+        self.app, self.kind, self.call = app, kind, call
+        self.left = STOP_ASK_S
+        self.w = w = tk.Toplevel(app.root)
+        w.overrideredirect(True)
+        w.attributes("-topmost", True)
+        cfg.set_capture_excluded(w, app.s.get("exclude_capture", False))
+        bg, fg, muted = theme.C["sidebar"], "#FFFFFF", theme.C["sidebar_text"]
+        w.configure(bg=theme.C["accent"])               # 2 px accent border
+        f = tk.Frame(w, bg=bg, padx=16, pady=12)
+        f.pack(padx=2, pady=2)
+        head = tk.Frame(f, bg=bg)
+        head.pack(fill="x")
+        tk.Label(head, text=APP_NAME, bg=bg, fg=muted, font=(theme.FONT, 9)).pack(side="left")
+        x = tk.Label(head, text="\u2715", bg=bg, fg=muted, cursor="hand2", font=(theme.FONT, 10))
+        x.pack(side="right")
+        x.bind("<Button-1>", lambda _e: self._no())
+        if kind == "start":
+            title = f"{call} call detected"
+            text = "Record this meeting? You get the transcript, notes and action items."
+            yes, no = "\u25cf  Start recording", "Not this call"
+        else:
+            title = f"The {call} call seems to have ended"
+            text = "Stop the recording and write the notes?"
+            yes, no = "\u25a0  Stop and write notes", "Keep recording"
+        tk.Label(f, text=title, bg=bg, fg=fg, font=(theme.FONT, 12, "bold"), anchor="w",
+                 justify="left").pack(fill="x", pady=(6, 2))
+        tk.Label(f, text=text, bg=bg, fg=muted, font=(theme.FONT, 10), anchor="w", justify="left",
+                 wraplength=theme.px(320)).pack(fill="x")
+        self.lbl_count = tk.Label(f, text="", bg=bg, fg=muted, font=(theme.FONT, 9), anchor="w")
+        if kind == "stop":
+            self.lbl_count.pack(fill="x", pady=(4, 0))
+        row = tk.Frame(f, bg=bg)
+        row.pack(fill="x", pady=(12, 0))
+        main, hover = (("danger", "danger_hover") if kind == "start" else ("accent", "accent_hover"))
+        tk.Button(row, text=yes, command=self._yes, bg=theme.C[main], fg="#FFFFFF",
+                  activebackground=theme.C[hover], activeforeground="#FFFFFF", relief="flat",
+                  padx=14, pady=5, cursor="hand2", font=(theme.FONT, 10, "bold"), borderwidth=0
+                  ).pack(side="left")
+        tk.Button(row, text=no, command=self._no, bg=theme.C["sidebar_active"], fg=fg,
+                  activebackground=theme.C["sidebar_hover"], activeforeground=fg, relief="flat",
+                  padx=14, pady=5, cursor="hand2", font=(theme.FONT, 10), borderwidth=0
+                  ).pack(side="left", padx=(8, 0))
+        theme.scale_tree(w)
+        w.update_idletasks()
+        area = _work_area(w)
+        w.geometry(f"+{area[2] - w.winfo_reqwidth() - theme.px(16)}"
+                   f"+{area[3] - w.winfo_reqheight() - theme.px(16)}")
+        try:
+            import winsound
+            winsound.MessageBeep(0x40)                  # the gentle "information" sound
+        except Exception:
+            pass
+        if kind == "stop":
+            self._count()
+
+    def _count(self):
+        if not self.alive():
+            return
+        if self.left <= 0:
+            self._yes()
+            return
+        self.lbl_count.config(text=f"Stops by itself in {self.left} s if you don't answer.")
+        self.left -= 1
+        self.w.after(1000, self._count)
+
+    def alive(self) -> bool:
+        try:
+            return bool(self.w.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _yes(self):
+        self.close()
+        self.app.audit("call_prompt_answered", answer="yes", kind=self.kind, app=self.call)
+        if self.kind == "start":
+            self.app.start(auto=True)
+        else:
+            self.app.stop("call ended")
+
+    def _no(self):
+        self.close()
+        if self.kind == "start":
+            self.app.skip_this_call = True
+            self.app.flash(f"Not recording this {self.call} call. Click Start recording if you change your mind.")
+        else:
+            self.app.call_seen = False                  # don't ask again for this recording
+            self.app.flash("Still recording. Click Stop when you are done.")
+        self.app.audit("call_prompt_answered", answer="no", kind=self.kind, app=self.call)
+
+    def close(self):
+        if self.app.call_prompt is self:
+            self.app.call_prompt = None
+        try:
+            self.w.destroy()
+        except tk.TclError:
+            pass
+
+
+def _work_area(w) -> tuple[int, int, int, int]:
+    """Screen area without the taskbar (left, top, right, bottom) of the main screen."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):  # SPI_GETWORKAREA
+            return r.left, r.top, r.right, r.bottom
+    except Exception:
+        pass
+    return 0, 0, w.winfo_screenwidth(), w.winfo_screenheight() - 48
+
+
 # --------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------
@@ -217,12 +338,16 @@ class App:
         self.s = settings_data
         self.out_dir = out_dir
         self.proc = Processor(lambda: self.s,
-                              on_finished=lambda _f: self.later(self.refresh_data))
+                              on_finished=lambda _f: self.later(self.refresh_data),
+                              on_notice=lambda t: self.later(lambda: self.flash(t)))
         self.rec: Recorder | None = None
         self.stopping = False
         self.started_at = None
         self.auto_started = False
         self.skip_this_call = False
+        self.call_prompt: CallPrompt | None = None    # V2.4: start/stop popup
+        self.call_seen = False                        # V2.4: this recording had a detected call
+        self.last_call = None
         self.on_s = self.off_s = 0
         self.watch = {k: MEETING_APPS[k] for k in self.s["apps"] if k in MEETING_APPS}
         self.app_now = None
@@ -282,6 +407,7 @@ class App:
                                     claude_model=self.s.get("claude_model"))
         self.history = ui.HistoryWindow(root, out_dir, lambda: self.s,
                                         on_rerun_speakers=self.proc.rerun_speakers,
+                                        on_write_notes=self.proc.write_notes,
                                         container=self.pages["meetings"],
                                         on_change=self.refresh_data)
         self._build_actions(self.pages["actions"])
@@ -301,6 +427,44 @@ class App:
         root.after(1500, self._run_retention)
         root.after(100, self.pump_meters)
         root.after(1000, self.tick)
+        root.after(2500, self._offer_recovery)
+
+    # ------------------------------------------------------------------ recovery
+    def _offer_recovery(self):
+        """V2.4: a recording cut off because the app closed unexpectedly can still be finished."""
+        busy = {self.rec.folder} if self.rec else set()
+        try:
+            folders = cg.unfinished_meetings(self.out_dir, busy)
+        except OSError:
+            return
+        for folder in folders:
+            meta = ent.read_meta(folder)
+            title = meta.get("outlook_subject") or meta.get("title") or "Meeting"
+            try:
+                started = dt.datetime.fromisoformat(meta["started"])
+            except (KeyError, ValueError):
+                started = dt.datetime.fromtimestamp(folder.stat().st_mtime)
+            mins = max((folder / a).stat().st_size for a in cg.AUDIO if (folder / a).exists()) / 32000 / 60
+            if messagebox.askyesno(
+                    APP_NAME,
+                    f"The app closed unexpectedly while recording\n\n"
+                    f"   {title}\n   {started:%d %B %Y, %H:%M}  (about {mins:.0f} min of audio saved)\n\n"
+                    "Finish it now? The transcript, notes and action items are written from the "
+                    "saved audio.\n\nNo: keep the audio files and don't ask again.", parent=self.root):
+                secs = max(cg.repair_wav(folder / a) for a in cg.AUDIO)
+                ent.write_meta(folder, title=title, seconds=round(secs, 1), recovered=True,
+                               ended=dt.datetime.now().isoformat(timespec="seconds"))
+                self.audit("recording_recovered", meeting=folder.name, seconds=round(secs))
+                self.proc.add(folder, title, f"{started:%d %B %Y, %H:%M}", None,
+                              template_key=meta.get("user_template") or self._selected_template_key())
+                self.flash(f"Finishing \"{title}\" from the saved audio…")
+            else:
+                for a in cg.AUDIO:
+                    cg.repair_wav(folder / a)
+                ent.write_meta(folder, recover_skipped=True)
+                self.audit("recording_recovery_skipped", meeting=folder.name)
+        if folders:
+            self.refresh_data()
 
     # ------------------------------------------------------------------ build
     def _build_sidebar(self):
@@ -441,10 +605,13 @@ class App:
         ttk.Checkbutton(s, text="Ask which screen or area each time",
                         variable=self.ask_var, style="Card.TCheckbutton", command=self._on_ask_toggle
                         ).grid(row=8, column=1, columnspan=2, sticky="w", pady=(2, 2))
-        self.auto_var = tk.BooleanVar(value=self.s.get("auto_record", True))
-        ttk.Checkbutton(s, text="Auto-record when a call starts", variable=self.auto_var,
-                        style="Card.TCheckbutton", command=self._on_auto_toggle
-                        ).grid(row=9, column=0, columnspan=3, sticky="w", pady=(10, 2))
+        ttk.Label(s, text="When a call starts", style="Card.TLabel").grid(row=9, column=0, sticky="w",
+                                                                         pady=(10, 2), padx=(0, 12))
+        self.call_var = tk.StringVar(value=CALL_MODES.get(self.s.get("call_detect", "ask"), CALL_MODES["ask"]))
+        cmb_call = ttk.Combobox(s, textvariable=self.call_var, values=list(CALL_MODES.values()),
+                                state="readonly", width=24)
+        cmb_call.grid(row=9, column=1, columnspan=2, sticky="w", pady=(10, 2))
+        cmb_call.bind("<<ComboboxSelected>>", self._on_call_mode)
         self.lbl_info = ttk.Label(s, text="", style="Card.Warn.TLabel", wraplength=560, justify="left")
         self.lbl_info.grid(row=10, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self._update_target_label()
@@ -755,15 +922,19 @@ class App:
         self.s["template"] = self._selected_template_key()
         cfg.save_settings(self.s)
 
-    def _on_auto_toggle(self):
-        self.s["auto_record"] = self.auto_var.get()
+    def _on_call_mode(self, _event=None):
+        mode = next((k for k, v in CALL_MODES.items() if v == self.call_var.get()), "ask")
+        self.s["call_detect"] = mode
+        self.s["auto_record"] = mode != "off"
         cfg.save_settings(self.s)
+        if mode != "ask" and self.call_prompt:
+            self.call_prompt.close()
 
     def _apply_settings(self, updated: dict):
         changed = sorted(k for k in updated if updated.get(k) != self.s.get(k))
         self.s = updated
         self.watch = {k: MEETING_APPS[k] for k in self.s["apps"] if k in MEETING_APPS}
-        self.auto_var.set(self.s.get("auto_record", True))
+        self.call_var.set(CALL_MODES.get(self.s.get("call_detect", "ask"), CALL_MODES["ask"]))
         cfg.set_capture_excluded(self.root, self.s.get("exclude_capture", False))
         self.live_panel.refresh_config(self.s.get("live_every", 5.0), self.s.get("exclude_capture", False),
                                        preferred_ollama=self.s.get("ollama_model", ""),
@@ -858,6 +1029,9 @@ class App:
                             preferred_mic=self.s.get("preferred_mic", ""),
                             save_16k=self.s.get("save_16k", True))
         self.started_at, self.auto_started = now, auto
+        self.call_seen = bool(self.app_now)
+        if self.call_prompt:
+            self.call_prompt.close()
         if not self.mic_on.get():
             self.rec.muted.set()
         try:
@@ -1081,6 +1255,8 @@ class App:
             return
         self.stopping = True
         rec, self.rec = self.rec, None
+        if self.call_prompt:
+            self.call_prompt.close()
         auto_started = self.auto_started
         title = self.title_var.get() or "Meeting"
         started_str = f"{self.started_at:%d %B %Y, %H:%M}"
@@ -1105,7 +1281,7 @@ class App:
                 rec.live.cancel()
             shutil.rmtree(rec.folder, ignore_errors=True)
             self.audit("recording_discarded", meeting=rec.folder.name, seconds=round(rec.seconds),
-                       reason=f"shorter than {MIN_KEEP_S}s")
+                       reason=f"shorter than {MIN_KEEP_S}s", stopped=reason)
         else:
             ent.write_meta(rec.folder, title=title, seconds=round(rec.seconds, 1),
                            ended=dt.datetime.now().isoformat(timespec="seconds"))
@@ -1170,14 +1346,14 @@ class App:
                 self.stop("recording error")
             self.app_now = meeting_in_call(self.watch)
             in_call = bool(self.app_now)
+            if in_call:
+                self.last_call = self.app_now
             self.on_s, self.off_s = (self.on_s + 1, 0) if in_call else (0, self.off_s + 1)
             if self.off_s >= END_AFTER_S:
                 self.skip_this_call = False
-            if self.auto_var.get() and not self.stopping:
-                if not self.rec and not self.skip_this_call and self.on_s >= START_AFTER_S:
-                    self.start(auto=True)
-                elif self.rec and self.auto_started and self.off_s >= END_AFTER_S:
-                    self.stop("call ended")
+            if self.rec and in_call:
+                self.call_seen = True
+            self._call_check(in_call)
             self.live_panel.tick(recording=bool(self.rec))
             while not self.proc.requests.empty():
                 self._show_name_dialog(self.proc.requests.get())
@@ -1187,6 +1363,33 @@ class App:
         except Exception:
             print(f"Tick error:\n{traceback.format_exc()}")
         self.root.after(1000, self.tick)
+
+    def _call_check(self, in_call: bool):
+        """V2.4: start / stop for a detected call: ask with a popup, do it, or do nothing."""
+        mode = self.s.get("call_detect", "ask")
+        p = self.call_prompt
+        if p and not p.alive():
+            p = self.call_prompt = None
+        if p:                                       # close a popup that no longer applies
+            if p.kind == "start" and (self.rec or self.off_s >= END_AFTER_S):
+                p.close()
+            elif p.kind == "stop" and (not self.rec or in_call):
+                p.close()                           # the call came back (e.g. a reconnect)
+            return
+        if mode == "off" or self.stopping:
+            return
+        call = self.last_call or "meeting"
+        if not self.rec and not self.skip_this_call and self.on_s >= START_AFTER_S:
+            if mode == "auto":
+                self.start(auto=True)
+            else:
+                self.call_prompt = CallPrompt(self, "start", call)
+                self.audit("call_detected", app=call)
+        elif self.rec and self.off_s >= END_AFTER_S:
+            if mode == "auto" and self.auto_started:
+                self.stop("call ended")
+            elif mode == "ask" and self.call_seen:
+                self.call_prompt = CallPrompt(self, "stop", call)
 
     def _show_name_dialog(self, req):
         names = []
@@ -1218,7 +1421,7 @@ class App:
                     else "●  Recording", "danger")
         elif self.proc.pending:
             pill = (f"{self.proc.stage or 'Processing'}…", "info")
-        elif self.auto_var.get():
+        elif self.s.get("call_detect", "ask") != "off":
             pill = ("Waiting for a call", "muted")
         else:
             pill = ("Idle", "muted")
@@ -1270,8 +1473,11 @@ class App:
                                                  "(It will NOT be transcribed.)", parent=self.root):
                 return
             self.rec.stop()
+            if getattr(self.rec, "screen", None):
+                self.rec.screen.stop()
             if self.rec.live:
                 self.rec.live.cancel()
+            ent.write_meta(self.rec.folder, recover_skipped=True)
             self.audit("recording_abandoned", meeting=self.rec.folder.name)
         elif self.proc.pending and not messagebox.askyesno(
                 APP_NAME, f"{self.proc.pending} meeting(s) are still being processed.\n"
@@ -1319,6 +1525,9 @@ def main():
     cfg.ensure_templates()
     cfg.setup_rotating_log(args.out / "notetaker.log")
     print(f"\n=== Started {APP_NAME} {VERSION} ({dt.datetime.now():%Y-%m-%d %H:%M}) ===")
+    note = cg.enable_crash_log(args.out)            # V2.4: native crashes leave a call stack
+    if note:
+        print(note)
     app = App(saved, args.out)
     if args.compact:
         app.root.after(300, app.enter_compact)

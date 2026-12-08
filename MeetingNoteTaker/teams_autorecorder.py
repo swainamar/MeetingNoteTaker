@@ -28,6 +28,7 @@ except ImportError:
 
 import indic_asr
 import live_notes as ln
+import mic_users
 import meeting_notes as mn
 import settings as cfg
 import speakers
@@ -83,8 +84,27 @@ def _app_using_mic(path: str, watch: dict):
                 print(f"Could not read mic status for {name}: {e}")
 
 
+def _match(chain: list[str], watch: dict):
+    """Meeting app for one mic user (its exe and parent exes), or None."""
+    if not chain or "python" in chain[0] or "meetingnotetaker" in chain[0]:
+        return None                                   # never ourselves
+    for key, (label, words) in watch.items():         # a real meeting app first, at any level
+        if key != "browser" and any(w in name for name in chain for w in words):
+            return label
+    if "browser" in watch:                            # WebView2 belongs to other apps, not a browser
+        words = watch["browser"][1]
+        if any(w in name for name in chain if not name.startswith("msedgewebview2") for w in words):
+            return watch["browser"][0]
+    return None
+
+
 def meeting_in_call(watch: dict):
-    """Name of the meeting app currently using the mic, or None."""
+    """Name of the meeting app currently using the mic, or None.
+    V2.4: asks the Windows audio system (works on all Windows 10/11 builds); the microphone
+    privacy registry key is only a fallback, as recent Windows 11 builds stopped updating it."""
+    users = mic_users.mic_users()
+    if users is not None:
+        return next((app for app in (_match(c, watch) for c in users) if app), None)
     return (_app_using_mic(MIC_KEY, watch) or
             _app_using_mic(MIC_KEY + r"\NonPackaged", watch))
 
@@ -163,9 +183,10 @@ class Recorder:
 # Background processing (transcribe + speakers + notes), one meeting at a time
 # --------------------------------------------------------------------------
 class Processor:
-    def __init__(self, settings_getter, on_finished=None):
+    def __init__(self, settings_getter, on_finished=None, on_notice=None):
         self.settings_getter = settings_getter
         self.on_finished = on_finished          # V2.0: called with (folder) after each job
+        self.on_notice = on_notice              # V2.4: short status messages for the window
         self.jobs = queue.Queue()
         self.requests = queue.Queue()
         self.pending = 0
@@ -186,6 +207,46 @@ class Processor:
         self._bump(1)
         self.jobs.put(("speakers", folder, "", "", None, "", on_complete))
 
+    def write_notes(self, folder: Path, title: str, date: str, template_key: str, on_complete=None):
+        """V2.4: (re)write the AI notes of an existing meeting, in the same queue."""
+        self._bump(1)
+        self.jobs.put(("notes", folder, title, date, None, template_key, on_complete))
+
+    def _notice(self, text: str):
+        try:
+            print(text)
+        except Exception:                       # e.g. a console that cannot show the text
+            pass
+        if self.on_notice:
+            try:
+                self.on_notice(text)
+            except Exception:
+                pass
+
+    def _notes(self, folder: Path, transcript: str, title: str, date: str, template_key: str, s: dict):
+        """Write notes with the chosen engine. Never opens a browser (V2.4)."""
+        import enterprise as ent
+        self.stage = "Writing notes"
+
+        def progress(text):
+            print(text)
+            if text.startswith("Offline AI"):
+                self.stage = text.replace("Offline AI: ", "AI: ").rstrip(".")
+        try:
+            label, msg = mn.make_notes(folder, transcript, title, date, template_key=template_key,
+                                       claude_model=s.get("claude_model"),
+                                       engine=s.get("notes_engine", "local"), progress=progress)
+        except Exception as e:
+            label, msg = None, f"AI notes failed: {e}"
+            print(traceback.format_exc())
+        if label:
+            ent.audit(folder.parent, "notes_generated", s.get("audit_enabled", True),
+                      meeting=folder.name, template=template_key, engine=label)
+            self._notice(f"Notes and action items written ({label}).")
+        else:
+            self._notice(msg)
+        return label
+
     def _loop(self):
         while True:
             kind, folder, title, date, live, template_key, on_complete = self.jobs.get()
@@ -203,6 +264,17 @@ class Processor:
                     tx_path.write_text(transcript, encoding="utf-8")
                     if on_complete:
                         on_complete()
+                    continue
+
+                if kind == "notes":
+                    label = None
+                    try:
+                        tx_path = folder / "transcript.md"
+                        transcript = tx_path.read_text(encoding="utf-8", errors="ignore") if tx_path.exists() else ""
+                        label = self._notes(folder, transcript, title, date, template_key, s)
+                    finally:                    # always tell the Meetings page the job ended
+                        if on_complete:
+                            on_complete(label)
                     continue
 
                 self.stage = "Transcribing"
@@ -236,14 +308,7 @@ class Processor:
                     (folder / "transcript.md").write_text(transcript, encoding="utf-8")
 
                 if s.get("ai_enabled", True):
-                    self.stage = "Writing notes"
-                    mn.make_notes(folder, transcript, title, date,
-                                  template_key=template_key,
-                                  claude_model=s.get("claude_model"))
-                    import enterprise as ent
-                    ent.audit(folder.parent, "notes_generated", s.get("audit_enabled", True),
-                              meeting=folder.name, template=template_key,
-                              engine="Claude API" if (folder / "notes.md").exists() else "clipboard hand-off")
+                    self._notes(folder, transcript, title, date, template_key, s)
                 print(f"Finished: {folder}")
             except Exception:
                 print(f"Processing failed for {folder}:\n{traceback.format_exc()}")

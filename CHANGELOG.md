@@ -2,6 +2,43 @@
 
 All notable changes to Meeting Note-Taker.
 
+## [2.4] - 2026-12-07
+
+### Added
+- **Built-in offline AI for notes.** Summary, decisions, action items and open questions are
+  written on your PC by a small AI model (Qwen3-4B) that runs on the CPU. No internet, no
+  account, nothing to install, and the transcript never leaves the PC. The model (about 2.5 GB)
+  is downloaded once from Hugging Face, from **Settings → Audio & AI**, and checked with SHA-256.
+  A 30-minute meeting takes about 1–3 minutes on a modern laptop.
+- **Turn AI notes on or off** in **Settings → Audio & AI → AI meeting notes**, and choose the
+  engine: built-in offline AI (default), Claude API, or Ollama.
+- **✨ Write notes** on the Meetings page writes (or rewrites) the notes of any meeting.
+- **Open in Claude…** on the Meetings page copies the prompt and opens claude.ai, only when you
+  click it, after asking.
+- **Popups when a call starts and ends.** When Teams, Zoom or another watched app starts a call,
+  a popup asks **Start recording** or **Not this call**. When the call ends, it asks **Stop and
+  write notes** or **Keep recording**; with no answer, it stops after 30 seconds. Choose
+  **Ask me (popup)**, **Record automatically** or **Do nothing** on the Dashboard or in
+  **Settings → General**.
+
+### Fixed
+- **A recording cut off by a crash can be finished.** If the app closes unexpectedly while
+  recording, the audio is kept, and on the next start the app offers to write the transcript,
+  notes and action items from it.
+- **The screen recorder no longer keeps running after a crash or when you quit while recording.**
+  The screen recorder and the offline AI now always stop together with the app.
+- **Crashes now leave details.** A crash inside a native library (for example the GPU
+  transcription) is written with its call stack to `meetings\crash.log`.
+- **Calls were not detected on recent Windows 11 builds**, so recording never started or stopped
+  by itself. Windows no longer updates the microphone privacy record the app read. Calls are now
+  detected by asking the Windows audio system which programs are using a microphone. This works
+  on every Windows 10/11 build and also recognises the new Teams.
+
+### Changed
+- A blank claude.ai page no longer opens when a recording stops. Without an AI engine, the
+  transcript is saved and the notes can be written later with **✨ Write notes**.
+- Long meetings are summarised in parts and then combined, so a long transcript still fits.
+
 ## [2.3] - 2026-12-02
 
 ### Added

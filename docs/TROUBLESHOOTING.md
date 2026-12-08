@@ -26,8 +26,11 @@ Pin `MeetingNoteTaker.exe` itself, or a shortcut to it, not an old shortcut to `
 **The call audio meter stays flat**
 Go to **Settings → Audio & AI** and choose the speaker or headset you actually hear the call on. Then click **Start Audio Test**. Bluetooth headsets often have two devices ("Hands-free" and "Stereo"), so try the other one.
 
-**Auto-record does not start**
-Make sure **Auto-record when a call starts** is ticked and the meeting app is ticked under **Watched meeting apps**. For calls in a browser, tick **Browser meeting**. The app detects calls through Windows' microphone privacy record, so **Settings → Privacy & security → Microphone** must be on for that app.
+**No popup or automatic recording when a call starts**
+Make sure **When a call starts** on the Dashboard is not **Do nothing**, and the meeting app is ticked under **Settings → General → Watched meeting apps**. For calls in a browser, tick **Browser meeting**. A call is noticed when the meeting app uses a microphone, so it is not noticed while the app has no microphone at all (for example, joined with audio off, or **Settings → Privacy & security → Microphone** is off for that app). The Dashboard shows "Call detected in …" while a call is noticed.
+
+**The app closed by itself during a recording**
+The audio recorded so far is kept. Start the app again: it offers to finish the recording (transcript, notes and action items from the saved audio). Choose **No** to keep only the audio files. Details of the crash are in `MeetingNoteTaker\meetings\crash.log`; please attach that file when you report the problem. If it happens during GPU transcription, set **Settings → Audio & AI → Compute device** to **cpu** as a workaround.
 
 **A recording disappeared**
 Recordings shorter than 15 seconds are discarded. Also check whether **Privacy & Compliance → retention** deleted older meetings. The **Audit log** shows every deletion.
@@ -80,8 +83,13 @@ The video starts when you choose the screen, and the offset is applied automatic
 ## Notes
 
 **No notes were written**
-- **No API key:** without `ANTHROPIC_API_KEY`, the prompt is copied to your clipboard and claude.ai opens. Press **Ctrl+V** and **Enter**. The prompt is also saved as `claude_prompt.md` in the meeting folder.
-- **Action items tab is empty:** check the notes contain an *Action items* table. Then use **Regenerate notes** with the Executive Minutes template.
+- **AI notes are off:** turn on **Write the summary, minutes and action items automatically** in **Settings → Audio & AI → AI meeting notes**, then click **✨ Write notes** on the Meetings page.
+- **Offline AI model not downloaded:** click **Download AI model (2.5 GB)** in the same section. The download resumes if it is interrupted.
+- **Claude API chosen but no key:** set `ANTHROPIC_API_KEY`, or choose the built-in offline AI.
+- **Action items tab is empty:** check the notes contain an *Action items* table. Then use **✨ Write notes** with the Executive Minutes template.
+
+**Offline AI is slow**
+It runs on the CPU and uses most cores while it writes. A 30-minute meeting takes about 1–3 minutes on a modern laptop and longer on older PCs; the dashboard shows the progress. Close heavy apps, or set `MNT_AI_THREADS` to use fewer cores.
 
 ## FAQ
 

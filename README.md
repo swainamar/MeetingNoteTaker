@@ -27,13 +27,13 @@
 - **Works with every meeting app.** It records the PC's sound and your microphone, so Teams, Zoom, Webex, Slack, Google Meet in a browser and any other call app all work. No bot joins the call.
 - **Transcription stays on your PC.** It uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and, for Odia and other Indian languages, [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat). Audio is never uploaded.
 - **Names the speakers.** Voices are separated with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). You name each voice once and later meetings recognise it.
-- **Writes the notes for you.** It uses the Claude API, a local [Ollama](https://ollama.com) model, or a prompt copied to your clipboard for claude.ai. Notes include a summary, decisions, risks and an action-item table.
+- **Writes the notes for you, offline.** A built-in AI ([Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) via [llama.cpp](https://github.com/ggml-org/llama.cpp)) runs on the CPU and writes a summary, decisions, risks and an action-item table. No internet, no account, nothing to install. The Claude API or a local [Ollama](https://ollama.com) model can be used instead, and AI notes can be turned off.
 
 ## Features
 
 | | |
 |---|---|
-| 🎙 **Auto-record calls** | Starts when Teams, Zoom or another watched app uses the microphone, and stops when the call ends. |
+| 🎙 **Call detection** | When Teams, Zoom or another watched app starts a call, a popup asks whether to record; when the call ends, it asks whether to stop. Or let it record automatically. |
 | 🖥 **Audio + screen** | Optional screen recording in sync with the audio: whole screens, selected areas and app windows, up to 4 at once, as one combined video or a separate video each. |
 | 🗣 **Speaker names** | Separates the voices and asks "Who was speaking?" once. Saved voice profiles name people automatically next time. |
 | 🌏 **Indian languages** | Odia and 21 more Indian languages through IndicConformer. A language guard stops Whisper from writing Odia speech in Chinese or Korean script. |
@@ -78,7 +78,7 @@ The [Installation guide](docs/INSTALL.md) covers GPU acceleration, Odia/Indian l
 | Python | Not needed (bundled) | — |
 | RAM | 8 GB | 16 GB |
 | GPU | Not needed (runs on the CPU) | NVIDIA GPU with the free *GPU support* add-on, for faster transcription |
-| Disk | ~1 GB (app 484 MB + speech model ~480 MB) | +5 GB for Odia/Indian languages, plus recordings: audio ~230 MB/hour, video ~100–300 MB/hour |
+| Disk | ~3.5 GB (app ~530 MB + speech model ~480 MB + offline AI model ~2.5 GB) | +5 GB for Odia/Indian languages, plus recordings: audio ~230 MB/hour, video ~100–300 MB/hour |
 
 ## How it works
 
@@ -89,7 +89,7 @@ flowchart LR
     S[Screen or area] -.->|optional| V[FFmpeg<br/>screen capture]
     R --> T[Transcription<br/>Whisper / IndicConformer]
     T --> D[Speaker separation<br/>sherpa-onnx]
-    D --> N[Notes<br/>Claude API · Ollama · claude.ai]
+    D --> N[Notes<br/>built-in offline AI · Claude API · Ollama]
     N --> L[(Meeting library<br/>notes · transcript · actions)]
     V --> L
 ```
@@ -107,7 +107,7 @@ Each meeting is saved in its own folder under `MeetingNoteTaker/meetings/`, cont
 
 ## Privacy
 
-Recording people can require their consent. **Always tell participants that you are recording.** Recordings, transcripts and voice profiles stay on your PC, unencrypted, so keep the folder on a BitLocker-encrypted drive. Meeting text is sent to an AI service only if you set up the Claude API or paste the prompt into claude.ai yourself. A local Ollama model keeps everything on the PC. See [SECURITY.md](SECURITY.md).
+Recording people can require their consent. **Always tell participants that you are recording.** Recordings, transcripts and voice profiles stay on your PC, unencrypted, so keep the folder on a BitLocker-encrypted drive. The built-in offline AI writes the notes on the PC. Meeting text is sent to an AI service only if you choose the Claude API or click **Open in Claude…** yourself. See [SECURITY.md](SECURITY.md).
 
 ## License
 

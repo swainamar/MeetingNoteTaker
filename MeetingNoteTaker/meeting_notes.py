@@ -421,30 +421,72 @@ def build_prompt(transcript: str, title: str, date: str, template_key: str = "ex
                 .replace("{transcript}", clean(transcript)))
 
 
-def make_notes(folder: Path, transcript: str, title: str, date: str,
-               template_key: str = "executive_minutes", claude_model: str | None = None):
-    if not transcript.strip():
-        print("No speech detected, so no notes were written.")
-        return
-    prompt = build_prompt(transcript, title, date, template_key)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        send_to_claude_app(folder, prompt)
-        return
+ENGINES = {
+    "local": "Built-in offline AI (on this PC, no internet)",
+    "claude_api": "Claude API (needs ANTHROPIC_API_KEY)",
+    "ollama": "Ollama (local, installed separately)",
+}
 
-    import anthropic
-    model_name = claude_model or os.environ.get("CLAUDE_MODEL") or cfg.load_settings().get("claude_model", CLAUDE_MODEL)
-    print(f"Writing notes with {model_name} (template: {template_key})...")
-    client = anthropic.Anthropic()
-    msg = client.messages.create(
-        model=model_name,
-        max_tokens=4000,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    notes = "".join(b.text for b in msg.content if b.type == "text")
+
+def open_in_claude(folder: Path, transcript: str, title: str, date: str,
+                   template_key: str = "executive_minutes") -> bool:
+    """Only when the user clicks "Open in Claude": prompt on the clipboard + claude.ai."""
+    send_to_claude_app(folder, build_prompt(transcript, title, date, template_key))
+    return True
+
+
+def make_notes(folder: Path, transcript: str, title: str, date: str,
+               template_key: str = "executive_minutes", claude_model: str | None = None,
+               engine: str | None = None, progress=None) -> tuple[str | None, str]:
+    """Write notes.md with the chosen engine. Never opens a browser.
+    Returns (engine label or None, message). None = no notes written (message says why)."""
+    say = progress or (lambda t: print(t))
+    if not transcript.strip():
+        return None, "No speech detected, so no notes were written."
+    engine = engine or cfg.load_settings().get("notes_engine", "local")
+    if engine not in ENGINES:
+        engine = "local"
+
+    if engine == "local":
+        import local_ai
+        if not local_ai.ready():
+            return None, ("AI notes skipped: " + local_ai.status_text() +
+                          " Download it in Settings → Audio & AI, then click ✨ Write notes.")
+        label = local_ai.ENGINE_NAME
+        say(f"Writing notes with {label} (template: {template_key})...")
+        t0 = time.monotonic()
+        notes = local_ai.write_notes(
+            transcript, lambda text: build_prompt(text, title, date, template_key), say)
+        say(f"Offline AI finished in {time.monotonic() - t0:.0f} s.")
+    elif engine == "claude_api":
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            return None, ("AI notes skipped: the Claude API needs ANTHROPIC_API_KEY. "
+                          "Choose the built-in offline AI in Settings, or click Open in Claude.")
+        import anthropic
+        model_name = claude_model or os.environ.get("CLAUDE_MODEL") or \
+            cfg.load_settings().get("claude_model", CLAUDE_MODEL)
+        label = f"Claude API ({model_name})"
+        say(f"Writing notes with {label} (template: {template_key})...")
+        msg = anthropic.Anthropic().messages.create(
+            model=model_name, max_tokens=4000,
+            messages=[{"role": "user", "content": build_prompt(transcript, title, date, template_key)}])
+        notes = "".join(b.text for b in msg.content if b.type == "text")
+    else:
+        import voice_prompt as vp
+        models = vp.ollama_models()
+        if not models:
+            return None, "AI notes skipped: Ollama is not running. Choose the built-in offline AI in Settings."
+        pref = cfg.load_settings().get("ollama_model", "")
+        pick = pref if pref in models else models[0]
+        label = f"Ollama ({pick})"
+        say(f"Writing notes with {label} (template: {template_key})...")
+        notes = vp.ollama_generate(pick, build_prompt(transcript, title, date, template_key), num_ctx=16384)
+
     out = folder / "notes.md"
-    out.write_text(f"# {title}\n_{date}_\n\n{notes}\n", encoding="utf-8")
-    print(f"Notes saved: {out}\n")
-    print(notes)
+    out.write_text(f"# {title}\n_{date}_\n\n{notes.strip()}\n\n---\n_Notes written by {label}._\n",
+                   encoding="utf-8")
+    say(f"Notes saved: {out}")
+    return label, "Notes written."
 
 
 # --------------------------------------------------------------------------

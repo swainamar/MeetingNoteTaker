@@ -37,6 +37,46 @@ def _open_path(path: Path):
         messagebox.showerror("Open folder", f"Could not open {path}:\n{e}")
 
 
+_AI_DOWNLOAD = {"running": False}
+
+
+def download_ai_model(widget, set_status, then=None):
+    """V2.4: download the offline AI model in the background with progress.
+    set_status(text=...) shows progress (e.g. a Label's config); then() runs when ready."""
+    import local_ai
+    if _AI_DOWNLOAD["running"]:
+        set_status(text="The offline AI model is already downloading…")
+        return
+
+    def ui(fn):
+        try:
+            widget.after(0, fn)
+        except (tk.TclError, RuntimeError):
+            pass
+
+    def progress(done, total):
+        pct = 100 * done / total if total else 0
+        ui(lambda: set_status(text=f"Downloading the offline AI model: {done / 1e9:.2f} of "
+                                   f"{total / 1e9:.2f} GB ({pct:.0f} %). You can keep working."))
+
+    def work():
+        _AI_DOWNLOAD["running"] = True
+        try:
+            ok = local_ai.download_model(progress)
+        except Exception as e:
+            ok = False
+            print(f"AI model download failed: {e}")
+        finally:
+            _AI_DOWNLOAD["running"] = False
+        if ok:
+            ui(lambda: (set_status(text="Offline AI model ready. Notes are now written on this PC."),
+                        then() if then else None))
+        else:
+            ui(lambda: set_status(text="The AI model download failed. Check the internet connection "
+                                       "and try again (it continues where it stopped)."))
+    threading.Thread(target=work, daemon=True).start()
+
+
 # --------------------------------------------------------------------------
 # Reusable live audio level meter
 # --------------------------------------------------------------------------
@@ -196,9 +236,15 @@ class SettingsDialog:
         ttk.Entry(f, textvariable=self.v_name, width=28).grid(row=r, column=1, sticky="w", pady=4)
 
         r += 1
-        self.v_auto = tk.BooleanVar(value=self.current.get("auto_record", True))
-        ttk.Checkbutton(f, text="Auto-record when a watched meeting app opens the mic",
-                        variable=self.v_auto).grid(row=r, column=0, columnspan=2, sticky="w", pady=3)
+        # V2.4: ask with a popup (default), record automatically, or do nothing
+        self.call_modes = {"ask": "Ask me with a popup when a call starts and ends",
+                           "auto": "Record automatically when a call starts and ends",
+                           "off": "Do nothing (I start and stop myself)"}
+        ttk.Label(f, text="When a meeting app\nuses the mic:").grid(row=r, column=0, sticky="w", pady=3)
+        self.v_call = tk.StringVar(value=self.call_modes.get(self.current.get("call_detect", "ask"),
+                                                             self.call_modes["ask"]))
+        ttk.Combobox(f, textvariable=self.v_call, values=list(self.call_modes.values()),
+                     state="readonly", width=46).grid(row=r, column=1, sticky="w", pady=3)
 
         r += 1
         self.v_exclude = tk.BooleanVar(value=self.current.get("exclude_capture", False))
@@ -363,6 +409,40 @@ class SettingsDialog:
                            "Needs FFmpeg: download the portable ZIP again (or 'winget install ffmpeg')."),
                   style="Muted.TLabel").grid(row=r, column=0, columnspan=2, sticky="w")
 
+        # ---- V2.4: AI meeting notes ----
+        r += 1
+        ttk.Label(f, text="AI meeting notes", style="H3.TLabel").grid(row=r, column=0, columnspan=2,
+                                                                       sticky="w", pady=(14, 2))
+        r += 1
+        self.v_ai = tk.BooleanVar(value=self.current.get("ai_enabled", True))
+        ttk.Checkbutton(f, text="Write the summary, minutes and action items automatically when a "
+                                "recording stops", variable=self.v_ai
+                        ).grid(row=r, column=0, columnspan=2, sticky="w", pady=2)
+        r += 1
+        ttk.Label(f, text="AI engine:").grid(row=r, column=0, sticky="w", pady=4)
+        self.engine_labels = dict(mn.ENGINES)
+        self.v_engine = tk.StringVar(value=self.engine_labels.get(
+            self.current.get("notes_engine", "local"), self.engine_labels["local"]))
+        ttk.Combobox(f, textvariable=self.v_engine, values=list(self.engine_labels.values()),
+                     state="readonly", width=44).grid(row=r, column=1, sticky="w", pady=4)
+        r += 1
+        import local_ai
+        ai_row = ttk.Frame(f)
+        ai_row.grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.lbl_ai = ttk.Label(ai_row, text=local_ai.status_text(), style="Muted.TLabel")
+        self.lbl_ai.pack(side="left")
+        self.btn_ai = ttk.Button(ai_row, text=f"Download AI model ({local_ai.MODEL['size'] / 1e9:.1f} GB)",
+                                 command=lambda: download_ai_model(
+                                     self.lbl_ai, self.lbl_ai.config,
+                                     then=lambda: self.btn_ai.pack_forget()))
+        if local_ai.runner_ok() and not local_ai.model_ok():
+            self.btn_ai.pack(side="left", padx=(10, 0))
+        r += 1
+        ttk.Label(f, text="The built-in AI runs on the CPU (no NVIDIA card needed) and never sends the "
+                          "meeting anywhere. Turn it off to get only the transcript; you can still click "
+                          "✨ Write notes or Open in Claude… on the Meetings page.",
+                  style="Muted.TLabel", wraplength=640).grid(row=r, column=0, columnspan=2, sticky="w")
+
         r += 1
         ttk.Label(f, text="Claude API model:").grid(row=r, column=0, sticky="w", pady=4)
         self.v_claude = tk.StringVar(value=self.current.get("claude_model", "claude-sonnet-4-5"))
@@ -500,7 +580,8 @@ class SettingsDialog:
         updated = dict(self.current)
         updated.update({
             "my_name": self.v_name.get().strip() or "Me",
-            "auto_record": self.v_auto.get(),
+            "call_detect": next((k for k, v in self.call_modes.items() if v == self.v_call.get()), "ask"),
+            "auto_record": self.v_call.get() != self.call_modes["off"],
             "exclude_capture": self.v_exclude.get(),
             "live_enabled": self.v_live.get(),
             "live_every": every,
@@ -517,6 +598,9 @@ class SettingsDialog:
             "language": cfg.parse_language_code(self.v_lang.get()),
             "asr_engine": self.v_asr.get(),
             "save_16k": self.v_16k.get(),
+            "ai_enabled": self.v_ai.get(),
+            "notes_engine": next((k for k, v in self.engine_labels.items() if v == self.v_engine.get()),
+                                 "local"),
             "claude_model": self.v_claude.get().strip() or "claude-sonnet-4-5",
             "ollama_model": self.v_ollama.get().strip(),
             "audio_retention_days": _int(self.v_ret_audio.get()),
@@ -594,9 +678,10 @@ def _int(value, default: int = 0) -> int:
 # --------------------------------------------------------------------------
 class HistoryWindow:
     def __init__(self, root: tk.Tk, out_dir: Path, settings_getter, on_rerun_speakers=None,
-                 container=None, on_change=None):
+                 container=None, on_change=None, on_write_notes=None):
         """container=None opens a window; a Frame embeds the browser (V2.0 main window)."""
         self.root = root
+        self.on_write_notes = on_write_notes
         self.out_dir = out_dir
         self.settings_getter = settings_getter
         self.on_rerun_speakers = on_rerun_speakers
@@ -641,7 +726,9 @@ class HistoryWindow:
         self.v_tpl = tk.StringVar(value=next(iter(self.tpl_names), "Executive Minutes (Standard)"))
         ttk.Combobox(bot, textvariable=self.v_tpl, values=list(self.tpl_names),
                      state="readonly", width=26).pack(side="left", padx=(16, 4))
-        ttk.Button(bot, text="Regenerate notes", command=self._regen_notes).pack(side="left")
+        ttk.Button(bot, text="✨ Write notes", style="Accent.TButton",
+                   command=self._regen_notes).pack(side="left")
+        ttk.Button(bot, text="Open in Claude…", command=self._open_in_claude).pack(side="left", padx=(6, 0))
         ttk.Button(bot, text="Re-run speakers", command=self._rerun_speakers).pack(side="left", padx=6)
 
         # Main split pane
@@ -814,13 +901,14 @@ class HistoryWindow:
             self.w.clipboard_append(text)
             self.lbl_status.config(text="Notes copied to clipboard.")
 
-    def _regen_notes(self):
+    def _meeting_info(self):
+        """(folder, transcript, title, date, template key) of the selected meeting, or None."""
         if not self.selected:
-            return
+            return None
         tx_p = self.selected / "transcript.md"
         if not tx_p.exists():
-            messagebox.showwarning("Regenerate notes", "No transcript.md in this folder.", parent=self.w)
-            return
+            messagebox.showwarning("Write notes", "No transcript.md in this folder.", parent=self.w)
+            return None
         tpl_key = self.tpl_names.get(self.v_tpl.get(), "executive_minutes")
         transcript = tx_p.read_text(encoding="utf-8", errors="ignore")
         # Bug fix V1.6.2: use the meeting's own title and date, not the folder
@@ -828,22 +916,82 @@ class HistoryWindow:
         item = next((m for m in self.meetings if m["folder"] == self.selected), None)
         title = (item and item["title"]) or self.selected.name
         date_s = (item and item["date"]) or time.strftime("%d %B %Y, %H:%M")
-        folder = self.selected
-        s = self.settings_getter()
-        self.lbl_status.config(text=f"Generating notes with template '{self.v_tpl.get()}'...")
+        return self.selected, transcript, title, date_s, tpl_key
 
-        def work():
+    def _regen_notes(self):
+        """✨ Write notes: (re)write notes + action items with the chosen AI engine."""
+        info = self._meeting_info()
+        if not info:
+            return
+        folder, transcript, title, date_s, tpl_key = info
+        s = self.settings_getter()
+        if s.get("notes_engine", "local") == "local":
+            import local_ai
+            if not local_ai.runner_ok():
+                messagebox.showerror("Write notes", local_ai.status_text(), parent=self.w)
+                return
+            if not local_ai.model_ok():
+                if not messagebox.askyesno(
+                        "Download the offline AI?",
+                        f"The built-in offline AI needs its model ({local_ai.MODEL['name']}, "
+                        f"{local_ai.MODEL['size'] / 1e9:.1f} GB) once. After that, notes are written on "
+                        "this PC without internet.\n\nDownload it now?", parent=self.w):
+                    return
+                download_ai_model(self.w, self.lbl_status.config,
+                                  then=lambda: self._queue_notes(folder, title, date_s, tpl_key))
+                return
+        self._queue_notes(folder, title, date_s, tpl_key)
+
+    def _queue_notes(self, folder, title, date_s, tpl_key):
+        engine = mn.ENGINES.get(self.settings_getter().get("notes_engine", "local"), "AI")
+        self.lbl_status.config(text=f"Writing notes with {engine.split(' (')[0]} - this can take a few "
+                                    "minutes on a CPU. You can keep working.")
+
+        def done(label=None):
+            def ui():
+                if label:
+                    self._audit("notes_regenerated", meeting=folder.name, template=tpl_key)
+                if self.selected == folder:
+                    self._load_preview(folder)
+                self.refresh()
+                self.on_change()
+                self.lbl_status.config(text="Notes and action items written." if label
+                                       else "No notes written - see the message at the top.")
+            self.w.after(0, ui)
+
+        if self.on_write_notes:                       # same queue as recordings (one at a time)
+            self.on_write_notes(folder, title, date_s, tpl_key, done)
+            return
+
+        def work():                                   # standalone window: run here
             try:
-                mn.make_notes(folder, transcript, title, date_s,
-                              template_key=tpl_key, claude_model=s.get("claude_model"))
-                self._audit("notes_regenerated", meeting=folder.name, template=tpl_key)
-                self.w.after(0, lambda: (self._load_preview(folder),
-                                         self.refresh(), self.on_change(),
-                                         self.lbl_status.config(text="Notes regenerated.")))
+                label, msg = mn.make_notes(folder, (folder / "transcript.md").read_text(
+                    encoding="utf-8", errors="ignore"), title, date_s, template_key=tpl_key,
+                    claude_model=self.settings_getter().get("claude_model"),
+                    engine=self.settings_getter().get("notes_engine", "local"))
+                if not label:
+                    self.w.after(0, lambda: self.lbl_status.config(text=msg))
+                    return
+                done(label)
             except Exception as e:
                 self.w.after(0, lambda e=e: self.lbl_status.config(text=f"Error: {e}"))
-
         threading.Thread(target=work, daemon=True).start()
+
+    def _open_in_claude(self):
+        """Only on click: copy the notes prompt + transcript and open claude.ai."""
+        info = self._meeting_info()
+        if not info:
+            return
+        folder, transcript, title, date_s, tpl_key = info
+        if not messagebox.askyesno(
+                "Open in Claude",
+                "This copies the meeting transcript to your clipboard and opens claude.ai in your "
+                "browser, where you paste it (Ctrl+V, Enter).\n\nThe transcript then leaves this PC. "
+                "Continue?", parent=self.w):
+            return
+        mn.open_in_claude(folder, transcript, title, date_s, tpl_key)
+        self._audit("notes_sent_to_claude_web", meeting=folder.name, template=tpl_key)
+        self.lbl_status.config(text="Transcript copied. In claude.ai press Ctrl+V, then Enter.")
 
     def _rerun_speakers(self):
         if not self.selected:

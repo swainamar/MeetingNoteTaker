@@ -20,7 +20,7 @@ param(
     [switch]$SkipPackages # keep the packages already in the runtime (faster re-build)
 )
 $ErrorActionPreference = 'Stop'
-$Version = '2.3'
+$Version = '2.4'
 $Root = Split-Path -Parent $PSScriptRoot
 $App = Join-Path $Root 'MeetingNoteTaker'
 $Runtime = Join-Path $App 'runtime'
@@ -66,6 +66,48 @@ Get-ChildItem $Runtime -Recurse -Directory -Filter __pycache__ | Remove-Item -Re
 # never uses them, so they are removed.
 if (Test-Path (Join-Path $Site 'bin')) { Remove-Item -Recurse -Force (Join-Path $Site 'bin') }
 
+# ---------------------------------------------------------------- 2b. Offline AI runner (V2.4)
+# llama.cpp CPU build (MIT), pinned and checked with SHA-256. Only the files llama-server needs.
+$LlamaBuild = 'b13056'
+$LlamaZip = "llama-$LlamaBuild-bin-win-cpu-x64.zip"
+$LlamaSha = '9cbd45d376128061f586b3c84b964ea85161a956607d4d6297f94b2780451a09'
+$Llm = Join-Path $App 'llm'
+$dl = Join-Path $PSScriptRoot 'downloads'
+New-Item -ItemType Directory -Force $dl | Out-Null
+$zipPath = Join-Path $dl $LlamaZip
+if (-not (Test-Path $zipPath)) {
+    Write-Host "Downloading $LlamaZip (about 25 MB) from github.com/ggml-org/llama.cpp ..."
+    Invoke-WebRequest "https://github.com/ggml-org/llama.cpp/releases/download/$LlamaBuild/$LlamaZip" -OutFile $zipPath -UseBasicParsing
+}
+if ((Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower() -ne $LlamaSha) {
+    Remove-Item $zipPath; throw "$LlamaZip is damaged (checksum mismatch); run the build again."
+}
+$lic = Join-Path $dl "LICENSE-llama.cpp-$LlamaBuild.txt"
+if (-not (Test-Path $lic)) {
+    Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/llama.cpp/$LlamaBuild/LICENSE" -OutFile $lic -UseBasicParsing
+}
+$tmp = Join-Path $env:TEMP "mnt_llama_$LlamaBuild"
+if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+Expand-Archive $zipPath -DestinationPath $tmp
+$running = Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Llm*" }
+if ($running) { Write-Warning 'The offline AI is running; the llm folder was left as it is.' }
+else {
+    if (Test-Path $Llm) { Remove-Item -Recurse -Force $Llm }
+    New-Item -ItemType Directory -Force $Llm | Out-Null
+    foreach ($f in 'llama-server.exe', 'llama-server-impl.dll', 'llama-common.dll', 'llama.dll', 'mtmd.dll',
+                   'ggml.dll', 'ggml-base.dll', 'ggml-cpu-*.dll', 'libomp.dll', 'LICENSE-LLVM-OpenMP') {
+        Copy-Item (Join-Path $tmp $f) $Llm
+    }
+    Copy-Item $lic (Join-Path $Llm 'LICENSE-llama.cpp.txt')
+}
+Remove-Item -Recurse -Force $tmp
+# llama-server prints its version on stderr, which Windows PowerShell would treat as an error.
+$ErrorActionPreference = 'Continue'
+$v = & (Join-Path $Llm 'llama-server.exe') --version 2>&1 | ForEach-Object { "$_" } | Select-Object -First 1
+$ErrorActionPreference = 'Stop'
+if ($v -notmatch $LlamaBuild.TrimStart('b')) { throw "The offline AI runner does not start ($v)" }
+Write-Host "Offline AI runner: $v"
+
 # ---------------------------------------------------------------- 3. MeetingNoteTaker.exe
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
@@ -104,6 +146,7 @@ if ($Package) {
         /XD (Join-Path $App 'meetings') (Join-Path $App 'models') (Join-Path $App 'voices') `
             __pycache__ (Join-Path $Site 'nvidia') nvidia_cublas_* nvidia_cuda_* nvidia_cudnn_* `
         /XF (Join-Path $App 'notetaker_settings.json') (Join-Path $App 'voice_prompt_settings.json') `
+            (Join-Path $App 'chatbots.json') `
             (Join-Path $App 'notetaker.log') *.bak* .installed .shortcuts_created *.pyc `
         /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Staging failed (robocopy $LASTEXITCODE)" }
@@ -111,6 +154,8 @@ if ($Package) {
 Meeting Note-Taker $Version - portable
 
 1. Start MeetingNoteTaker.exe. Nothing needs to be installed.
+   The built-in offline AI downloads its model (about 2.5 GB) once, when you
+   first ask it for notes. After that, notes are written without internet.
 2. To keep it handy: right-click MeetingNoteTaker.exe and choose
    "Pin to taskbar" or "Show more options > Send to > Desktop (create shortcut)".
 

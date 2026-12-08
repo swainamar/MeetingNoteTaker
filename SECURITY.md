@@ -7,10 +7,10 @@
 | Audio, video, transcripts, notes | `MeetingNoteTaker/meetings/<date>_<title>/` | No |
 | Voice profiles (biometric) | `MeetingNoteTaker/voices/*.npy` | No |
 | Audit log | `MeetingNoteTaker/meetings/audit.jsonl` | No |
-| Transcript text for notes | — | **Only** if you set `ANTHROPIC_API_KEY` (sent to the Anthropic API) or paste the prompt into claude.ai yourself |
+| Transcript text for notes | Built-in offline AI on this PC (default) | **Only** if you choose the Claude API (sent to the Anthropic API) or click **Open in Claude…** and paste the prompt yourself |
 | Outlook meeting title / attendees | Read from classic Outlook on this PC | No |
 
-Models are downloaded once from Hugging Face and the sherpa-onnx GitHub releases. Speaker models are checked against a SHA-256 hash before use.
+Models are downloaded once from Hugging Face and the sherpa-onnx GitHub releases. Speaker models and the offline AI model are checked against a SHA-256 hash before use. The offline AI server listens only on 127.0.0.1, needs a one-time key, and stops when the notes are written.
 
 ## Good practice
 

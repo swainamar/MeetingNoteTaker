@@ -36,6 +36,9 @@ This builds the portable app in place: the `MeetingNoteTaker\runtime` folder and
 | `app.py` | Main window: sidebar pages, recording control, screen-recording flow |
 | `teams_autorecorder.py` | Call detection, audio capture, post-call processing |
 | `meeting_notes.py` / `live_notes.py` | Transcription and notes (batch / live) |
+| `local_ai.py` | Built-in offline AI: model download, llama.cpp server, chunked notes |
+| `crash_guard.py` | Crash log (faulthandler), helper processes that end with the app, finishing recordings cut off by a crash |
+| `mic_users.py` | Which programs are using a microphone (Windows Core Audio, plain ctypes), for call detection |
 | `lang_guard.py` / `indic_asr.py` | Language guard and IndicConformer (Odia) |
 | `speakers.py` | Speaker separation, merging, voice profiles, "Who was speaking?" |
 | `screen_rec.py` / `screen_picker.py` | FFmpeg screen recording (several sources, combined or separate videos), screen/area/window picker |

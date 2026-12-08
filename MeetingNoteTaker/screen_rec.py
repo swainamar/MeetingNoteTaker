@@ -35,6 +35,8 @@ import threading
 import time
 from pathlib import Path
 
+import crash_guard
+
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VIDEO_NAME = "meeting_video.mp4"
 MAX_SOURCES = 4
@@ -164,6 +166,7 @@ class _Recorder:
                 # No -nostdin: stop() sends 'q' (or closes the pipe) so FFmpeg closes the file cleanly.
                 self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                              stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+                crash_guard.end_with_app(self.proc)      # V2.4: never keeps recording after a crash
             except OSError as e:
                 self.error = str(e)
                 self.proc = None

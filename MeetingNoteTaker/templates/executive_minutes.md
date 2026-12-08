@@ -10,7 +10,7 @@ Terms:
   1. ## Summary - 3 to 5 sentences, plain English.
   2. ## Key discussion points - bullets, max 10, each under 25 words.
   3. ## Decisions - bullets; write "None recorded" if there are none.
-  4. ## Action items - a table with columns: Action | Owner | Due date. Use "Unassigned" / "Not stated" when the transcript does not say.
+  4. ## Action items - a table with columns: Action | Owner | Due date. If no owner was named write "Unassigned" in Owner; if no date was said write "Not stated" in Due date.
   5. ## Open questions - bullets; write "None recorded" if there are none.
 - Where the transcript is garbled or unclear, mark the point with "(unclear in recording)" instead of guessing.
 - No preamble before the first heading and no closing remarks after the last section.

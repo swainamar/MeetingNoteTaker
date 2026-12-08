@@ -23,3 +23,8 @@ dist/
 MeetingNoteTaker/notetaker_settings.json
 MeetingNoteTaker/voice_prompt_settings.json
 build/out/
+
+# Offline AI runner (downloaded by builduild.ps1) and build downloads
+MeetingNoteTaker/llm/
+build/downloads/
+MeetingNoteTaker/chatbots.json

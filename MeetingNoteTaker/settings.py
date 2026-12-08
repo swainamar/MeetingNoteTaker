@@ -59,6 +59,9 @@ DEFAULT_SETTINGS = {
     "screen_sources": None,    # several screens / areas / windows (see screen_rec.py); None = screen_monitor
     "screen_output": "combined",   # several sources: "combined" = one video (grid), "separate" = one each
     "start_with_windows": False,   # open the compact recorder when you sign in
+    # ---- V2.4 ----
+    "call_detect": "ask",      # when a call starts/ends: "ask" (popup), "auto", or "off"
+    "notes_engine": "local",   # AI notes: local (built-in offline AI), claude_api, ollama
 }
 
 DEFAULT_GLOSSARY = """# Custom Vocabulary / Glossary (one term per line or comma-separated)
@@ -82,7 +85,7 @@ Terms:
   1. ## Summary - 3 to 5 sentences, plain English.
   2. ## Key discussion points - bullets, max 10, each under 25 words.
   3. ## Decisions - bullets; write "None recorded" if there are none.
-  4. ## Action items - a table with columns: Action | Owner | Due date. Use "Unassigned" / "Not stated" when the transcript does not say.
+  4. ## Action items - a table with columns: Action | Owner | Due date. If no owner was named write "Unassigned" in Owner; if no date was said write "Not stated" in Due date.
   5. ## Open questions - bullets; write "None recorded" if there are none.
 - Where the transcript is garbled or unclear, mark the point with "(unclear in recording)" instead of guessing.
 - No preamble before the first heading and no closing remarks after the last section.
@@ -191,6 +194,9 @@ def load_settings() -> dict:
                     if saved.get("speaker_threshold") in (None, 0.33):
                         data["speaker_threshold"] = DEFAULT_SETTINGS["speaker_threshold"]
                     data["settings_version"] = DEFAULT_SETTINGS["settings_version"]
+                # V2.4: "auto-record" (on/off) became "when a call starts" (ask / auto / off).
+                if "call_detect" not in saved and saved.get("auto_record") is False:
+                    data["call_detect"] = "off"
         except (OSError, ValueError, TypeError) as e:
             print(f"Could not read {SETTINGS_FILE.name} ({e}); using defaults.")
     return data

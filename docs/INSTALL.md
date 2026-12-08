@@ -45,7 +45,8 @@ To use a smaller and faster model on a slow PC, go to **Settings → Audio & AI 
 ## 3. Requirements
 
 - **Windows:** Windows 10 or 11, 64-bit. The launcher uses the .NET Framework 4 that is part of Windows.
-- **Memory:** 8 GB RAM, or 16 GB recommended.
+- **Memory:** 8 GB RAM, or 16 GB recommended. The offline AI uses about 4 GB while it writes notes.
+- **Disk:** about 3.5 GB including the speech and offline AI models.
 - **No GPU needed:** transcription runs on the CPU. On an NVIDIA PC, run `MeetingNoteTaker\Install GPU support (NVIDIA).bat` once for much faster transcription. It downloads about 1.5 GB into the app folder and needs no admin rights.
 
 ## 4. Optional add-ons
@@ -75,13 +76,17 @@ Whisper has no Odia model, so the app uses AI4Bharat **IndicConformer** for Odia
 
 ### AI meeting notes
 
-The app picks the first notes engine that is available:
+Choose the engine in **Settings → Audio & AI → AI meeting notes**, or untick **Write the summary, minutes and action items automatically** to get only the transcript.
 
 | Engine | Setup | Where the transcript goes |
 |---|---|---|
+| **Built-in offline AI** (default) | Nothing to install. Click **Download AI model (2.5 GB)** in Settings once, or say yes when ✨ Write notes asks. Runs on the CPU; 16 GB RAM recommended. | Stays on your PC |
 | **Claude API** | `setx ANTHROPIC_API_KEY "sk-ant-…"`, then restart the app. Pick the model in Settings. | Anthropic API |
-| **Ollama (local)** | Install [Ollama](https://ollama.com), then run `ollama pull llama3.1`. Used for live key points. | Stays on your PC |
-| **claude.ai (no key)** | Nothing to set up. The prompt and transcript are copied to your clipboard and claude.ai opens; press **Ctrl+V** then **Enter**. | Only what you paste |
+| **Ollama (local)** | Install [Ollama](https://ollama.com), then run `ollama pull llama3.1`. Also used for live key points. | Stays on your PC |
+
+**Open in Claude…** on the Meetings page copies the prompt and transcript to your clipboard and opens claude.ai, only when you click it. Press **Ctrl+V** then **Enter**.
+
+The offline AI model is [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (Q4_K_M), downloaded from Hugging Face into `MeetingNoteTaker\models\llm` and checked against a SHA-256 hash. It is run by the llama.cpp server in `MeetingNoteTaker\llm`, which listens only on 127.0.0.1 with a one-time key and stops after each meeting. To set the CPU threads, set `MNT_AI_THREADS`.
 
 ### Screen recording
 
@@ -135,3 +140,6 @@ Add `-Gpu` for the NVIDIA libraries, and `-Package` to create the release ZIP in
 | [soundcard](https://github.com/bastibe/SoundCard), [soundfile](https://github.com/bastibe/python-soundfile) | Audio capture | BSD |
 | [FFmpeg](https://ffmpeg.org) via [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | Screen recording | LGPL/GPL (FFmpeg), BSD (wrapper) |
 | [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python) | Claude API notes | MIT |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) (bundled CPU build b13056) | Offline AI notes | MIT |
+| [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (downloaded on first use) | Offline AI notes | Apache-2.0 |
+| LLVM OpenMP runtime (`libomp.dll`, with llama.cpp) | Offline AI notes | Apache-2.0 with LLVM exception |
