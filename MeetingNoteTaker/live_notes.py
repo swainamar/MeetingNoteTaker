@@ -79,6 +79,7 @@ class LiveTranscriber:
         self.count = {"others": 0, "me": 0}
         self.offset = {"others": 0, "me": 0}     # samples already transcribed
         self.prev = {"others": "", "me": ""}     # context for the next piece
+        self.sticky = {"others": {}, "me": {}}   # V2.5: language kept between pieces
         self.segments = []                       # (start, end, label, text)
         self.bookmarks = []                      # [{"time": sec, "note": str}]
         self.version = 0                         # bumps on every new line or bookmark
@@ -209,7 +210,8 @@ class LiveTranscriber:
 
             def run(model):
                 return lang_guard.transcribe_guarded(model, audio, self.auto_languages,
-                                                     self.glossary or None, offset=start)
+                                                     self.glossary or None, offset=start,
+                                                     sticky=self.sticky[kind])
             try:
                 got = run(mn._load_model(self.model_size, self.device))
             except RuntimeError as e:                 # GPU libraries missing -> CPU
@@ -220,7 +222,8 @@ class LiveTranscriber:
             new = [(b, e, self.labels[kind], t) for b, e, t in got if t]
         else:
             import lang_guard
-            kw = dict(language=self.language, vad_filter=True, beam_size=5,
+            kw = dict(language=self.language, vad_filter=True,
+                      beam_size=lang_guard.beam_for(mn._load_model(self.model_size, self.device)),
                       condition_on_previous_text=False,
                       initial_prompt=self._build_initial_prompt(kind))
             try:

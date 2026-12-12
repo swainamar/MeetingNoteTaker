@@ -35,6 +35,7 @@ import settings as cfg
 import ui_dialogs as ui
 
 OLLAMA = "http://127.0.0.1:11434"            # this PC only, never the internet
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # V2.5: no proxy for 127.0.0.1
 API, LOCAL, QUICK, BROWSER = ("Claude API", "Local AI (Ollama)",
                               "Quick template (no AI)", "Chatbot in browser")
 CONCISE, DETAILED = "Concise (fewer tokens)", "Detailed"
@@ -143,7 +144,7 @@ def quick_prompt(text: str, style: str) -> str:
 # --------------------------------------------------------------------------
 def ollama_models() -> list:
     try:
-        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=0.7) as r:  # nosec B310
+        with _LOCAL.open(OLLAMA + "/api/tags", timeout=0.7) as r:  # nosec B310
             return [m["name"] for m in json.load(r).get("models", [])]
     except Exception as e:
         print(f"Ollama not available: {e}")
@@ -156,7 +157,7 @@ def ollama_generate(model: str, prompt: str, num_ctx: int = 4096) -> str:
                        "options": {"temperature": 0.2, "num_ctx": num_ctx}}).encode()
     req = urllib.request.Request(OLLAMA + "/api/generate", data=body,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=300) as r:  # nosec B310
+    with _LOCAL.open(req, timeout=300) as r:  # nosec B310
         return json.load(r)["response"]
 
 

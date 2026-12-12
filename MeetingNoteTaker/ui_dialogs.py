@@ -19,6 +19,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 import enterprise as ent
+import local_ai
 import meeting_notes as mn
 import settings as cfg
 import speakers
@@ -40,7 +41,7 @@ def _open_path(path: Path):
 _AI_DOWNLOAD = {"running": False}
 
 
-def download_ai_model(widget, set_status, then=None):
+def download_ai_model(widget, set_status, then=None, key=None):
     """V2.4: download the offline AI model in the background with progress.
     set_status(text=...) shows progress (e.g. a Label's config); then() runs when ready."""
     import local_ai
@@ -62,7 +63,7 @@ def download_ai_model(widget, set_status, then=None):
     def work():
         _AI_DOWNLOAD["running"] = True
         try:
-            ok = local_ai.download_model(progress)
+            ok = local_ai.download_model(progress, key=key)
         except Exception as e:
             ok = False
             print(f"AI model download failed: {e}")
@@ -427,16 +428,50 @@ class SettingsDialog:
                      state="readonly", width=44).grid(row=r, column=1, sticky="w", pady=4)
         r += 1
         import local_ai
+        # V2.5: fast or best model, and how hard the CPU works after a meeting
+        ttk.Label(f, text="Offline AI model:").grid(row=r, column=0, sticky="w", pady=4)
+        self.v_ai_model = tk.StringVar(value=local_ai.MODEL_CHOICES.get(
+            self.current.get("ai_model", "auto"), local_ai.MODEL_CHOICES["auto"]))
+        cb_model = ttk.Combobox(f, textvariable=self.v_ai_model, values=list(local_ai.MODEL_CHOICES.values()),
+                                state="readonly", width=44)
+        cb_model.grid(row=r, column=1, sticky="w", pady=4)
+        r += 1
+        ttk.Label(f, text="CPU use after a meeting:").grid(row=r, column=0, sticky="w", pady=4)
+        self.v_ai_load = tk.StringVar(value=local_ai.LOAD_CHOICES.get(
+            self.current.get("ai_load", "quiet"), local_ai.LOAD_CHOICES["quiet"]))
+        ttk.Combobox(f, textvariable=self.v_ai_load, values=list(local_ai.LOAD_CHOICES.values()),
+                     state="readonly", width=52).grid(row=r, column=1, sticky="w", pady=4)
+        r += 1
         ai_row = ttk.Frame(f)
         ai_row.grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.lbl_ai = ttk.Label(ai_row, text=local_ai.status_text(), style="Muted.TLabel")
         self.lbl_ai.pack(side="left")
-        self.btn_ai = ttk.Button(ai_row, text=f"Download AI model ({local_ai.MODEL['size'] / 1e9:.1f} GB)",
-                                 command=lambda: download_ai_model(
-                                     self.lbl_ai, self.lbl_ai.config,
-                                     then=lambda: self.btn_ai.pack_forget()))
-        if local_ai.runner_ok() and not local_ai.model_ok():
-            self.btn_ai.pack(side="left", padx=(10, 0))
+        self.btn_ai = ttk.Button(ai_row, text="Download")
+        self.btn_ai_import = ttk.Button(ai_row, text="Import model file…", command=self._import_ai_model)
+
+        def chosen_key():
+            choice = next((k for k, v in local_ai.MODEL_CHOICES.items() if v == self.v_ai_model.get()), "auto")
+            return local_ai.wanted_key(choice)
+
+        def refresh_ai(*_):
+            key = chosen_key()
+            m = local_ai.MODELS[key]
+            self.btn_ai.pack_forget()
+            self.btn_ai_import.pack_forget()
+            have = local_ai._have(key)
+            self.lbl_ai.config(text=(f"Ready: {m['name']} on this PC, works offline." if have else
+                                     f"{m['name']} is not on this PC yet ({m['size'] / 1e9:.1f} GB, once)."
+                                     + (f" Until then {local_ai.model_info()['name']} is used."
+                                        if local_ai.model_ok() else "")))
+            if local_ai.runner_ok() and not have:
+                self.btn_ai.config(text=f"Download {m['name']} ({m['size'] / 1e9:.1f} GB)",
+                                   command=lambda: download_ai_model(self.lbl_ai, self.lbl_ai.config,
+                                                                     then=refresh_ai, key=key))
+                self.btn_ai.pack(side="left", padx=(10, 0))
+                self.btn_ai_import.pack(side="left", padx=(6, 0))
+        self._refresh_ai = refresh_ai
+        cb_model.bind("<<ComboboxSelected>>", refresh_ai)
+        refresh_ai()
         r += 1
         ttk.Label(f, text="The built-in AI runs on the CPU (no NVIDIA card needed) and never sends the "
                           "meeting anywhere. Turn it off to get only the transcript; you can still click "
@@ -513,6 +548,26 @@ class SettingsDialog:
                                parent=self.w):
             speakers.delete_profile(name)
             self._reload_profiles()
+
+    def _import_ai_model(self):
+        """V2.5: use a model file copied from elsewhere (no internet needed)."""
+        from tkinter import filedialog
+        names = " or ".join(m["file"] for m in local_ai.MODELS.values())
+        src = filedialog.askopenfilename(parent=self.w, title=f"Choose {names}",
+                                         filetypes=[("AI model", "*.gguf")])
+        if not src:
+            return
+        self.lbl_ai.config(text="Checking the model file…")
+
+        def work():
+            try:
+                name = local_ai.import_model(Path(src), lambda t: self.w.after(0, lambda: self.lbl_ai.config(text=t)))
+                self.w.after(0, lambda: (self._refresh_ai(), messagebox.showinfo(
+                    "Offline AI", f"{name} is ready. Notes are now written on this PC.", parent=self.w)))
+            except (OSError, ValueError) as e:
+                msg = str(e)
+                self.w.after(0, lambda: (self._refresh_ai(), messagebox.showerror("Offline AI", msg, parent=self.w)))
+        threading.Thread(target=work, daemon=True).start()
 
     def _toggle_test(self):
         if self._test_stop is not None:
@@ -601,6 +656,10 @@ class SettingsDialog:
             "ai_enabled": self.v_ai.get(),
             "notes_engine": next((k for k, v in self.engine_labels.items() if v == self.v_engine.get()),
                                  "local"),
+            "ai_model": next((k for k, v in local_ai.MODEL_CHOICES.items() if v == self.v_ai_model.get()),
+                             "auto"),
+            "ai_load": next((k for k, v in local_ai.LOAD_CHOICES.items() if v == self.v_ai_load.get()),
+                            "quiet"),
             "claude_model": self.v_claude.get().strip() or "claude-sonnet-4-5",
             "ollama_model": self.v_ollama.get().strip(),
             "audio_retention_days": _int(self.v_ret_audio.get()),
@@ -933,8 +992,8 @@ class HistoryWindow:
             if not local_ai.model_ok():
                 if not messagebox.askyesno(
                         "Download the offline AI?",
-                        f"The built-in offline AI needs its model ({local_ai.MODEL['name']}, "
-                        f"{local_ai.MODEL['size'] / 1e9:.1f} GB) once. After that, notes are written on "
+                        f"The built-in offline AI needs its model ({local_ai.MODELS[local_ai.wanted_key()]['name']}, "
+                        f"{local_ai.MODELS[local_ai.wanted_key()]['size'] / 1e9:.1f} GB) once. After that, notes are written on "
                         "this PC without internet.\n\nDownload it now?", parent=self.w):
                     return
                 download_ai_model(self.w, self.lbl_status.config,

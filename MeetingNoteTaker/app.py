@@ -42,7 +42,7 @@ import ui_dialogs as ui
 from teams_autorecorder import (END_AFTER_S, MEETING_APPS, MIN_KEEP_S, START_AFTER_S,
                                 Processor, Recorder, meeting_in_call)
 
-VERSION = "2.4"
+VERSION = "2.5"
 APP_NAME = "Meeting Note-Taker"
 DEFAULT_TITLES = ("", "Meeting")
 MODES = ("🎙  Audio only", "🖥  Audio + screen")
@@ -428,6 +428,30 @@ class App:
         root.after(100, self.pump_meters)
         root.after(1000, self.tick)
         root.after(2500, self._offer_recovery)
+        root.after(5000, self._offer_ai_model)
+
+    # ------------------------------------------------------------------ offline AI model
+    def _offer_ai_model(self):
+        """V2.5: without the AI model no notes are written, so offer it once, up front
+        (the Full ZIP already contains it, so this only shows for the small ZIP)."""
+        import local_ai
+        if (not self.s.get("ai_enabled", True) or self.s.get("notes_engine", "local") != "local"
+                or self.s.get("ai_offer_dismissed") or not local_ai.runner_ok() or local_ai.model_ok()):
+            return
+        m = local_ai.MODELS[local_ai.wanted_key()]
+        if messagebox.askyesno(
+                APP_NAME,
+                "Meeting notes and action items are written by the built-in offline AI, which needs "
+                f"its model once ({m['name']}, {m['size'] / 1e9:.1f} GB).\n\n"
+                "Download it now in the background? You can keep working, and nothing about your "
+                "meetings is sent anywhere.\n\n"
+                "No: you can download it later, or import a copied model file, in "
+                "Settings → Audio & AI.", parent=self.root):
+            ui.download_ai_model(self.root, lambda text: self.flash(text),
+                                 then=lambda: self.flash("Offline AI ready: notes are now written automatically."))
+        else:
+            self.s["ai_offer_dismissed"] = True
+            cfg.save_settings(self.s)
 
     # ------------------------------------------------------------------ recovery
     def _offer_recovery(self):

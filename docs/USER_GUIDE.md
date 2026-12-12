@@ -121,7 +121,7 @@ After transcription, the notes are written with the selected **Notes template**:
 | Incident Handoff | Outages and on-call handovers |
 | Technical Architecture | Design reviews and ADR-style decisions |
 
-The notes are written by the AI chosen in **Settings → Audio & AI → AI meeting notes**. The default is the **built-in offline AI**: it runs on your PC, needs no internet and nothing to install, and takes about 1–3 minutes for a 30-minute meeting. The first time, download its model (2.5 GB) with **Download AI model** in the same section.
+The notes are written by the AI chosen in **Settings → Audio & AI → AI meeting notes**. The default is the **built-in offline AI**: it runs on your PC, needs no internet and nothing to install, and takes about 1–3 minutes for a 30-minute meeting. The Full ZIP already contains its model. With the small ZIP, say yes when the app offers the model (1.1 GB) on first start, or click **Download** in the same section. **Offline AI model** chooses Fast (Qwen3-1.7B) or Best (Qwen3-4B), and **CPU use after a meeting** chooses Quiet (default, slower, cooler) or Fast.
 
 - Untick **Write the summary, minutes and action items automatically** to keep only the transcript. Nothing opens when a recording stops.
 - **✨ Write notes** on the Meetings page writes the notes of any meeting later, or again with another template.
@@ -162,7 +162,7 @@ Turn on **Settings → General → Enable live transcription & key points**. The
 | Tab | Main options |
 |---|---|
 | **General** | Your name in transcripts, what to do when a call starts (ask / record / nothing), hide windows during screen sharing, live transcription, speaker separation, max speakers, watched apps |
-| **Audio & AI** | Speaker and microphone devices, audio test, Whisper model, language or auto-detect languages, record mode, screen, area, frame rate, AI meeting notes (on/off, engine, offline model download), Claude/Ollama model |
+| **Audio & AI** | Speaker and microphone devices, audio test, Whisper model, language or auto-detect languages, record mode, screen, area, frame rate, AI meeting notes (on/off, engine, offline AI model, CPU use after a meeting, download or import the model), Claude/Ollama model |
 | **Privacy & Compliance** | Delete audio after N days, delete meetings after N days, audit log, Outlook integration, start with Windows |
 | **Glossary & Templates** | Custom vocabulary, notes templates |
 

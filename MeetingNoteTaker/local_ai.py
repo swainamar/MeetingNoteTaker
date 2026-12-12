@@ -4,8 +4,11 @@ on this PC, with no internet connection and no account.
 
   - Runner : llama.cpp's llama-server.exe (CPU build, MIT licence), shipped in
              the app folder under llm/. No installation, no admin rights.
-  - Model  : Qwen3-4B, Q4_K_M quantisation (Apache-2.0), about 2.4 GB,
-             downloaded once to models/llm/ and checked with SHA-256.
+  - Model  : Qwen3-1.7B (fast, 1.1 GB, shipped in the Full ZIP) or Qwen3-4B
+             (best, 2.5 GB), Apache-2.0, in models/llm/, checked with SHA-256.
+             "auto" picks 4B on PCs with 12+ CPU threads and 16+ GB RAM (V2.5).
+  - Load   : the runner gets few CPU threads, low priority and Windows
+             efficiency mode unless "Fast" is chosen, so the PC stays quiet (V2.5).
   - Privacy: the runner listens on 127.0.0.1 only, on a random port, with a
              random key, and is stopped as soon as the notes are written.
   - Long meetings are summarised part by part, then combined.
@@ -15,6 +18,7 @@ on this PC, with no internet connection and no account.
     python local_ai.py notes <meeting folder>
 """
 
+import ctypes
 import hashlib
 import json
 import os
@@ -36,17 +40,97 @@ LLM_DIR = HERE / "llm"
 SERVER = LLM_DIR / "llama-server.exe"
 MODEL_DIR = HERE / "models" / "llm"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# V2.5: the private AI server is on 127.0.0.1 - never send those requests through a proxy
+# (company PCs often set HTTP_PROXY, and then the AI never answered).
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-MODEL = {
-    "name": "Qwen3-4B",
-    "file": "Qwen3-4B-Q4_K_M.gguf",
-    "url": ("https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/"
-            "bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf"),
-    "size": 2497280256,
-    "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+MODELS = {
+    "fast": {
+        "name": "Qwen3-1.7B",
+        "file": "Qwen3-1.7B-Q4_K_M.gguf",
+        "url": ("https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/"
+                "d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf"),
+        "size": 1107409472,
+        "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+    },
+    "best": {
+        "name": "Qwen3-4B",
+        "file": "Qwen3-4B-Q4_K_M.gguf",
+        "url": ("https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/"
+                "bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf"),
+        "size": 2497280256,
+        "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    },
 }
-MODEL_PATH = MODEL_DIR / MODEL["file"]
-ENGINE_NAME = f"Offline AI ({MODEL['name']}, on this PC)"
+MODEL_CHOICES = {"auto": "Automatic (by this PC's speed)",
+                 "fast": "Fast - Qwen3-1.7B (1.1 GB)",
+                 "best": "Best - Qwen3-4B (2.5 GB, slower)"}
+LOAD_CHOICES = {"quiet": "Quiet - fewer CPU cores, low priority (slower, cooler)",
+                "fast": "Fast - all CPU cores (louder fan)"}
+
+
+def _settings() -> dict:
+    try:
+        import settings as cfg
+        return cfg.load_settings()
+    except Exception:
+        return {}
+
+
+def ram_gb() -> float:
+    class MS(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                    ("ullTotalPhys", ctypes.c_uint64), ("rest", ctypes.c_uint64 * 6)]
+    try:
+        m = MS()
+        m.dwLength = ctypes.sizeof(m)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.ullTotalPhys / 2 ** 30
+    except Exception:
+        return 8.0
+
+
+def strong_pc() -> bool:
+    return (os.cpu_count() or 4) >= 12 and ram_gb() >= 15
+
+
+def path_of(key: str) -> Path:
+    return MODEL_DIR / MODELS[key]["file"]
+
+
+def _have(key: str) -> bool:
+    try:
+        p = path_of(key)
+        return p.exists() and p.stat().st_size == MODELS[key]["size"]
+    except OSError:
+        return False
+
+
+def wanted_key(choice: str | None = None) -> str:
+    """The model the settings ask for ("auto" -> by this PC's speed)."""
+    choice = choice or _settings().get("ai_model", "auto")
+    if choice in MODELS:
+        return choice
+    return "best" if strong_pc() else "fast"
+
+
+def model_key(choice: str | None = None) -> str:
+    """The model to use: the wanted one if present, else any model that is present."""
+    want = wanted_key(choice)
+    if _have(want):
+        return want
+    return next((k for k in MODELS if _have(k)), want)
+
+
+def model_info(choice: str | None = None) -> dict:
+    return MODELS[model_key(choice)]
+
+
+def engine_name() -> str:
+    return f"Offline AI ({model_info()['name']}, on this PC)"
+
+
+ENGINE_NAME = "Offline AI"        # kept for older callers; use engine_name()
 
 CTX = 16384                      # tokens the model reads at once
 ONE_PASS_CHARS = 30000           # transcripts up to ~9k tokens go in one pass
@@ -60,10 +144,8 @@ def runner_ok() -> bool:
 
 
 def model_ok() -> bool:
-    try:
-        return MODEL_PATH.exists() and MODEL_PATH.stat().st_size == MODEL["size"]
-    except OSError:
-        return False
+    """True when at least one AI model is on this PC."""
+    return any(_have(k) for k in MODELS)
 
 
 def ready() -> bool:
@@ -74,15 +156,28 @@ def status_text() -> str:
     if not runner_ok():
         return "Offline AI runner missing (llm folder). Download the portable ZIP again."
     if not model_ok():
-        return f"AI model not downloaded yet ({MODEL['size'] / 1e9:.1f} GB, once)."
-    return f"Ready: {MODEL['name']} on this PC, works offline."
+        m = MODELS[wanted_key()]
+        return f"AI model not downloaded yet ({m['name']}, {m['size'] / 1e9:.1f} GB, once)."
+    m, want = model_info(), MODELS[wanted_key()]
+    extra = f" ({want['name']} not downloaded)" if want is not m else ""
+    return f"Ready: {m['name']} on this PC, works offline.{extra}"
 
 
 # --------------------------------------------------------------------------- download
-def download_model(progress=None, cancel: threading.Event | None = None) -> bool:
-    """Download the model once (resumable) and verify its SHA-256.
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for blk in iter(lambda: f.read(1 << 22), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def download_model(progress=None, cancel: threading.Event | None = None, key: str | None = None) -> bool:
+    """Download a model once (resumable) and verify its SHA-256.
     progress(done_bytes, total_bytes) is called now and then. Returns True when ready."""
-    if model_ok():
+    key = key or wanted_key()
+    MODEL, MODEL_PATH = MODELS[key], path_of(key)
+    if _have(key):
         return True
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     part = MODEL_PATH.with_suffix(MODEL_PATH.suffix + ".part")
@@ -122,11 +217,7 @@ def download_model(progress=None, cancel: threading.Event | None = None) -> bool
             continue
         if progress:
             progress(total, total)
-        h = hashlib.sha256()
-        with open(part, "rb") as f:
-            for blk in iter(lambda: f.read(1 << 22), b""):
-                h.update(blk)
-        if h.hexdigest() != MODEL["sha256"]:
+        if _sha256(part) != MODEL["sha256"]:
             print("Model download is damaged (checksum mismatch); deleting it.")
             part.unlink(missing_ok=True)
             return False
@@ -135,9 +226,35 @@ def download_model(progress=None, cancel: threading.Event | None = None) -> bool
     return False
 
 
-def remove_model():
-    for p in (MODEL_PATH, MODEL_PATH.with_suffix(MODEL_PATH.suffix + ".part")):
-        p.unlink(missing_ok=True)
+def remove_model(key: str | None = None):
+    for k in ([key] if key else list(MODELS)):
+        p = path_of(k)
+        for q in (p, p.with_suffix(p.suffix + ".part")):
+            q.unlink(missing_ok=True)
+
+
+def import_model(src: Path, progress=None) -> str:
+    """Copy a model file someone downloaded elsewhere (e.g. IT, a USB stick).
+    Returns the model name, or raises ValueError if it is not one of the known models."""
+    import shutil
+    size = src.stat().st_size
+    key = next((k for k, m in MODELS.items() if m["size"] == size), None)
+    if key is None:
+        raise ValueError("This is not one of the supported AI model files:\n" +
+                         "\n".join(f"  {m['file']} ({m['size'] / 1e9:.2f} GB)" for m in MODELS.values()))
+    if progress:
+        progress("Checking the file…")
+    if _sha256(src) != MODELS[key]["sha256"]:
+        raise ValueError("The file is damaged or not the original model (checksum mismatch).")
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    dst = path_of(key)
+    if src.resolve() != dst.resolve():
+        if progress:
+            progress("Copying…")
+        tmp = dst.with_suffix(dst.suffix + ".part")
+        shutil.copyfile(src, tmp)
+        tmp.replace(dst)
+    return MODELS[key]["name"]
 
 
 # --------------------------------------------------------------------------- runner
@@ -147,14 +264,45 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _threads() -> int:
-    """CPU threads for the AI, leaving a little room for the app and Windows."""
+def load_mode() -> str:
+    return "fast" if _settings().get("ai_load", "quiet") == "fast" else "quiet"
+
+
+def _threads(mode: str | None = None) -> int:
+    """CPU threads for the AI. Quiet (default): about a quarter of the threads, so the
+    fan stays calm and the PC stays usable. Fast: all but two."""
     if os.environ.get("MNT_AI_THREADS", "").isdigit():
         return max(1, int(os.environ["MNT_AI_THREADS"]))
     n = os.cpu_count() or 4
+    if (mode or load_mode()) == "quiet":
+        return max(2, min(6, n // 4))
     if n >= 12:                 # many-core / hybrid CPUs (P + E cores): all but two
         return min(16, n - 2)
     return max(2, n // 2 if n >= 8 else n - 1)    # 4-core / 8-thread laptops: the 4 cores
+
+
+def make_quiet(pid: int):
+    """Low priority + Windows efficiency mode (EcoQoS) for a helper process."""
+    if os.name != "nt":
+        return
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = ctypes.c_void_p
+        h = k32.OpenProcess(0x0200 | 0x1000, False, pid)   # SET_INFORMATION | QUERY_LIMITED
+        if not h:
+            return
+        h = ctypes.c_void_p(h)
+        k32.SetPriorityClass(h, 0x4000)                     # BELOW_NORMAL_PRIORITY_CLASS
+
+        class Throttle(ctypes.Structure):
+            _fields_ = [("Version", ctypes.c_uint32), ("ControlMask", ctypes.c_uint32),
+                        ("StateMask", ctypes.c_uint32)]
+        th = Throttle(1, 0x1, 0x1)                          # EXECUTION_SPEED throttled = EcoQoS
+        k32.SetProcessInformation(h, 4, ctypes.byref(th), ctypes.sizeof(th))   # ProcessPowerThrottling
+        k32.CloseHandle(h)
+    except Exception as e:
+        print(f"Could not lower the AI's CPU priority: {e}")
+
 
 
 class Runner:
@@ -188,21 +336,24 @@ class Runner:
         if not model_ok():
             raise RuntimeError("The offline AI model is not downloaded yet.")
         self.port = _free_port()
-        cmd = [str(SERVER), "-m", str(MODEL_PATH), "--host", "127.0.0.1", "--port", str(self.port),
-               "--api-key", self.key, "-c", str(self.ctx), "-t", str(_threads()), "-np", "1",
+        mode = load_mode()
+        cmd = [str(SERVER), "-m", str(path_of(model_key())), "--host", "127.0.0.1", "--port", str(self.port),
+               "--api-key", self.key, "-c", str(self.ctx), "-t", str(_threads(mode)), "-np", "1",
                "--no-webui", "--jinja", "--log-disable"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_")}
         self.proc = subprocess.Popen(cmd, cwd=str(LLM_DIR), stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                      creationflags=NO_WINDOW, env=env)
         crash_guard.end_with_app(self.proc)
+        if mode == "quiet":
+            make_quiet(self.proc.pid)
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 err = self.proc.stderr.read().decode("utf-8", "ignore")[-600:] if self.proc.stderr else ""
                 raise RuntimeError(f"The offline AI could not start: {err.strip() or 'exit ' + str(self.proc.returncode)}")
             try:
-                with urllib.request.urlopen(self._req("/health"), timeout=2) as r:  # nosec B310
+                with _LOCAL.open(self._req("/health"), timeout=2) as r:  # nosec B310
                     if r.status == 200:
                         return
             except (urllib.error.URLError, OSError):
@@ -222,7 +373,7 @@ class Runner:
                 "max_tokens": max_tokens, "temperature": temperature, "top_p": 0.9,
                 "repeat_penalty": 1.05,
                 "chat_template_kwargs": {"enable_thinking": False}}
-        with urllib.request.urlopen(self._req("/v1/chat/completions", body), timeout=3600) as r:  # nosec B310
+        with _LOCAL.open(self._req("/v1/chat/completions", body), timeout=3600) as r:  # nosec B310
             out = json.load(r)
         text = out["choices"][0]["message"].get("content") or ""
         t = out.get("timings") or {}
@@ -272,6 +423,7 @@ def _chunks(transcript: str, size: int) -> list[str]:
 
 def _clean(notes: str) -> str:
     """Drop any chatter before the first heading."""
+    notes = re.sub(r"\[BOOKMARK\]\s*", "", notes)       # transcript markers are not notes (V2.5)
     m = re.search(r"^#{1,3} ", notes, re.M)
     return notes[m.start():].strip() if m else notes.strip()
 
@@ -302,7 +454,8 @@ if __name__ == "__main__":
     if cmd == "status":
         print(status_text())
     elif cmd == "download":
-        ok = download_model(lambda d, t: print(f"\r{d / 1e9:.2f} / {t / 1e9:.2f} GB", end=""))
+        ok = download_model(lambda d, t: print(f"\r{d / 1e9:.2f} / {t / 1e9:.2f} GB", end=""),
+                            key=sys.argv[2] if len(sys.argv) > 2 else None)
         print("\n" + ("Model ready." if ok else "Download failed."))
     elif cmd == "notes" and len(sys.argv) > 2:
         import meeting_notes as mn
@@ -313,4 +466,4 @@ if __name__ == "__main__":
         print(notes)
         print(f"\n[{time.monotonic() - t0:.0f} s]")
     else:
-        sys.exit("usage: local_ai.py status | download | notes <folder>")
+        sys.exit("usage: local_ai.py status | download [fast|best] | notes <folder>")

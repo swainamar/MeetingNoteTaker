@@ -8,7 +8,9 @@ Meeting Note-Taker is **portable**:
 
 ## 1. Download and extract
 
-1. Download `MeetingNoteTaker-2.3-win64.zip` from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
+1. Download from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)** either:
+   - `MeetingNoteTaker-2.5-win64-full.zip` (about 1.8 GB): the AI model, speech model and speaker models are included, so nothing is downloaded later; or
+   - `MeetingNoteTaker-2.5-win64.zip` (about 190 MB): the models are downloaded on first use.
 2. Right-click the ZIP and choose **Extract All**. Pick a folder that only you can read, because it will hold your recordings. For example `C:\Users\<you>\Documents\Meeting Note-Taker`, or a USB drive.
 
 The extracted folder:
@@ -36,9 +38,10 @@ Meeting Note-Taker/
 
   The pinned icon and the running window are the same taskbar button, as with Word or Excel.
 
-On first use the app downloads once, then works offline:
+With the **Full** ZIP nothing is downloaded. With the small ZIP, the app downloads once on first use, then works offline:
 - the Whisper speech model from Hugging Face: about 480 MB on a normal PC, or 1.6 GB for the large model used on NVIDIA GPUs. It is stored in your user profile.
 - the speaker models, about 33 MB, from the sherpa-onnx GitHub releases. These are hash-checked.
+- the offline AI model (1.1 GB). The app offers it on first start; it downloads in the background.
 
 To use a smaller and faster model on a slow PC, go to **Settings → Audio & AI → Model** and choose **base** (~145 MB) or **tiny** (~75 MB). Accuracy is lower.
 
@@ -46,7 +49,7 @@ To use a smaller and faster model on a slow PC, go to **Settings → Audio & AI 
 
 - **Windows:** Windows 10 or 11, 64-bit. The launcher uses the .NET Framework 4 that is part of Windows.
 - **Memory:** 8 GB RAM, or 16 GB recommended. The offline AI uses about 4 GB while it writes notes.
-- **Disk:** about 3.5 GB including the speech and offline AI models.
+- **Disk:** about 2.2 GB including the speech and offline AI models (+2.5 GB for the optional larger AI model).
 - **No GPU needed:** transcription runs on the CPU. On an NVIDIA PC, run `MeetingNoteTaker\Install GPU support (NVIDIA).bat` once for much faster transcription. It downloads about 1.5 GB into the app folder and needs no admin rights.
 
 ## 4. Optional add-ons
@@ -80,13 +83,13 @@ Choose the engine in **Settings → Audio & AI → AI meeting notes**, or untick
 
 | Engine | Setup | Where the transcript goes |
 |---|---|---|
-| **Built-in offline AI** (default) | Nothing to install. Click **Download AI model (2.5 GB)** in Settings once, or say yes when ✨ Write notes asks. Runs on the CPU; 16 GB RAM recommended. | Stays on your PC |
+| **Built-in offline AI** (default) | Nothing to install. Included in the Full ZIP; with the small ZIP, say yes when the app offers the model on first start, or use **Download** / **Import model file…** in Settings. Runs on the CPU. | Stays on your PC |
 | **Claude API** | `setx ANTHROPIC_API_KEY "sk-ant-…"`, then restart the app. Pick the model in Settings. | Anthropic API |
 | **Ollama (local)** | Install [Ollama](https://ollama.com), then run `ollama pull llama3.1`. Also used for live key points. | Stays on your PC |
 
 **Open in Claude…** on the Meetings page copies the prompt and transcript to your clipboard and opens claude.ai, only when you click it. Press **Ctrl+V** then **Enter**.
 
-The offline AI model is [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (Q4_K_M), downloaded from Hugging Face into `MeetingNoteTaker\models\llm` and checked against a SHA-256 hash. It is run by the llama.cpp server in `MeetingNoteTaker\llm`, which listens only on 127.0.0.1 with a one-time key and stops after each meeting. To set the CPU threads, set `MNT_AI_THREADS`.
+The offline AI model is [Qwen3-1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) (Q4_K_M, 1.1 GB, fast) or [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (Q4_K_M, 2.5 GB, best), in `MeetingNoteTaker\models\llm`, checked against a SHA-256 hash. **Settings → Audio & AI → Offline AI model** chooses between them; **Automatic** picks 4B on PCs with 12+ CPU threads and 16 GB RAM. **CPU use after a meeting: Quiet** (default) runs the AI on a quarter of the CPU threads at low priority in Windows efficiency mode. It is run by the llama.cpp server in `MeetingNoteTaker\llm`, which listens only on 127.0.0.1 with a one-time key and stops after each meeting. To set the CPU threads, set `MNT_AI_THREADS`.
 
 ### Screen recording
 
@@ -141,5 +144,6 @@ Add `-Gpu` for the NVIDIA libraries, and `-Package` to create the release ZIP in
 | [FFmpeg](https://ffmpeg.org) via [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | Screen recording | LGPL/GPL (FFmpeg), BSD (wrapper) |
 | [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python) | Claude API notes | MIT |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) (bundled CPU build b13056) | Offline AI notes | MIT |
-| [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (downloaded on first use) | Offline AI notes | Apache-2.0 |
+| [Qwen3-1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) (in the Full ZIP) and [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) (optional download) | Offline AI notes | Apache-2.0 |
+| [faster-whisper small](https://huggingface.co/Systran/faster-whisper-small) (in the Full ZIP) | Speech recognition | MIT |
 | LLVM OpenMP runtime (`libomp.dll`, with llama.cpp) | Offline AI notes | Apache-2.0 with LLVM exception |

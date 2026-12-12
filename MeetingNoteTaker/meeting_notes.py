@@ -231,15 +231,18 @@ def _load_model(model_size: str, device: str):
             cfg.add_nvidia_dlls()
         from faster_whisper import WhisperModel
         compute = "int8" if device == "cpu" else "float16"
+        # V2.5: the Full ZIP ships the CPU model in models/whisper/<size>, so nothing is downloaded
+        local = Path(__file__).resolve().parent / "models" / "whisper" / model_size
+        src = str(local) if (local / "model.bin").exists() else model_size
         print(f"Loading Whisper model '{model_size}' on {device.upper()} "
               f"(first run downloads it)...")
         try:
-            model = WhisperModel(model_size, device=device, compute_type=compute)
+            model = WhisperModel(src, device=device, compute_type=compute)
         except (RuntimeError, ValueError) as e:
             if device == "cpu":
                 raise
             print(f"  Could not start on GPU ({e}). Using CPU instead.")
-            model = WhisperModel(model_size, device="cpu", compute_type="int8")
+            model = WhisperModel(src, device="cpu", compute_type="int8")
             _MODELS[(model_size, "cpu")] = model
             return model
         _MODELS[(model_size, device)] = model
@@ -257,7 +260,7 @@ def _run(model, path: Path, language: str | None, label: str, initial_prompt: st
         return [(b, e, label, t) for b, e, t in
                 lang_guard.transcribe_guarded(model, audio, auto_languages, initial_prompt)]
     segments, _ = model.transcribe(str(path), language=language or None,
-                                   vad_filter=True, beam_size=5,
+                                   vad_filter=True, beam_size=lang_guard.beam_for(model),
                                    initial_prompt=initial_prompt or None)
     # Keep (start, end, label, text) so speaker diarization can align full spans
     return [(float(s.start), float(s.end), label, s.text.strip())
@@ -452,7 +455,7 @@ def make_notes(folder: Path, transcript: str, title: str, date: str,
         if not local_ai.ready():
             return None, ("AI notes skipped: " + local_ai.status_text() +
                           " Download it in Settings → Audio & AI, then click ✨ Write notes.")
-        label = local_ai.ENGINE_NAME
+        label = local_ai.engine_name()
         say(f"Writing notes with {label} (template: {template_key})...")
         t0 = time.monotonic()
         notes = local_ai.write_notes(

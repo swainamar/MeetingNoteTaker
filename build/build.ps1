@@ -7,6 +7,9 @@
   2. Installs the packages from requirements.txt into that runtime.
   3. Compiles MeetingNoteTaker.exe (with the logo) using the C# compiler built into Windows.
   4. With -Package, creates dist\MeetingNoteTaker-<version>-win64.zip without any personal data.
+     With -Full as well, also dist\MeetingNoteTaker-<version>-win64-full.zip, which contains the
+     offline AI model (Qwen3-1.7B), the Whisper "small" speech model and the speaker models, so
+     it works with nothing to download (V2.5).
 
   The result runs on any 64-bit Windows 10/11 PC: extract the ZIP and start MeetingNoteTaker.exe.
 
@@ -15,12 +18,13 @@
 #>
 param(
     [switch]$Package,     # also create the ZIP in dist\
+    [switch]$Full,        # with -Package: also the Full ZIP with all models inside (V2.5)
     [switch]$Gpu,         # add NVIDIA CUDA libraries (large; only for PCs with an NVIDIA card)
     [switch]$Clean,       # rebuild the runtime from scratch
     [switch]$SkipPackages # keep the packages already in the runtime (faster re-build)
 )
 $ErrorActionPreference = 'Stop'
-$Version = '2.4'
+$Version = '2.5'
 $Root = Split-Path -Parent $PSScriptRoot
 $App = Join-Path $Root 'MeetingNoteTaker'
 $Runtime = Join-Path $App 'runtime'
@@ -154,8 +158,8 @@ if ($Package) {
 Meeting Note-Taker $Version - portable
 
 1. Start MeetingNoteTaker.exe. Nothing needs to be installed.
-   The built-in offline AI downloads its model (about 2.5 GB) once, when you
-   first ask it for notes. After that, notes are written without internet.
+   The built-in offline AI needs its model once (1.1 GB): the app offers to
+   download it on first start. Or take the -full ZIP, which already has it.
 2. To keep it handy: right-click MeetingNoteTaker.exe and choose
    "Pin to taskbar" or "Show more options > Send to > Desktop (create shortcut)".
 
@@ -168,4 +172,43 @@ Documentation: https://github.com/swainamar/MeetingNoteTaker
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, 'Optimal', $true)
     Write-Host ("Package: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
+
+    if ($Full) {
+        # V2.5: everything inside - unzip and run, no downloads (works on blocked networks too)
+        $models = Join-Path $App 'models'
+        $need = @('llm\Qwen3-1.7B-Q4_K_M.gguf', 'whisper\small\model.bin', 'whisper\small\config.json',
+                  'whisper\small\tokenizer.json', 'whisper\small\vocabulary.txt',
+                  'speaker-segmentation.onnx', 'speaker-embedding.onnx')
+        foreach ($n in $need) {
+            if (-not (Test-Path (Join-Path $models $n))) { throw "Full ZIP needs models\$n (run the app once, or local_ai.py download fast)" }
+        }
+        $gguf = Join-Path $models 'llm\Qwen3-1.7B-Q4_K_M.gguf'
+        if ((Get-FileHash $gguf -Algorithm SHA256).Hash.ToLower() -ne 'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897') {
+            throw 'models\llm\Qwen3-1.7B-Q4_K_M.gguf is damaged (checksum mismatch)'
+        }
+        foreach ($n in $need) {
+            $dst = Join-Path $stage "MeetingNoteTaker\models\$n"
+            New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+            Copy-Item (Join-Path $models $n) $dst
+        }
+        @"
+Meeting Note-Taker $Version - portable, Full
+
+1. Start MeetingNoteTaker.exe. Nothing needs to be installed or downloaded:
+   the offline AI (Qwen3-1.7B), speech recognition (Whisper small) and
+   speaker models are included. Nothing about your meetings leaves the PC.
+2. To keep it handy: right-click MeetingNoteTaker.exe and choose
+   "Pin to taskbar" or "Show more options > Send to > Desktop (create shortcut)".
+
+Keep the MeetingNoteTaker folder next to MeetingNoteTaker.exe.
+Your recordings are saved in MeetingNoteTaker\meetings.
+Documentation: https://github.com/swainamar/MeetingNoteTaker
+"@ | Set-Content -Encoding utf8 (Join-Path $stage 'README.txt')
+        $fzip = Join-Path $dist "MeetingNoteTaker-$Version-win64-full.zip"
+        if (Test-Path $fzip) { Remove-Item $fzip }
+        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $fzip, 'Optimal', $true)
+        $len = (Get-Item $fzip).Length
+        Write-Host ("Package: {0} ({1:N0} MB)" -f $fzip, ($len / 1MB))
+        if ($len -ge 2GB) { Write-Warning 'The Full ZIP is 2 GB or more: GitHub releases cannot host it.' }
+    }
 }

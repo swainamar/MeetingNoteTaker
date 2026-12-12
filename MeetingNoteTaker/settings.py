@@ -61,6 +61,9 @@ DEFAULT_SETTINGS = {
     "start_with_windows": False,   # open the compact recorder when you sign in
     # ---- V2.4 ----
     "call_detect": "ask",      # when a call starts/ends: "ask" (popup), "auto", or "off"
+    # V2.5
+    "ai_model": "auto",        # offline AI model: auto (by PC speed), fast (Qwen3-1.7B), best (Qwen3-4B)
+    "ai_load": "quiet",        # CPU use after a meeting: quiet (few cores, low priority) or fast
     "notes_engine": "local",   # AI notes: local (built-in offline AI), claude_api, ollama
 }
 
@@ -314,14 +317,26 @@ def add_nvidia_dlls():
                 seen.add(s)
 
 
+_CUDA = None
+
+
 def has_cuda() -> bool:
-    """Best-effort check whether CUDA is usable for faster-whisper."""
+    """Best-effort check whether CUDA is usable for faster-whisper.
+    V2.5: an NVIDIA card alone is not enough; the GPU add-on (cuBLAS) must be there too.
+    Otherwise "auto" would pick the large GPU model, download it, and then fail."""
+    global _CUDA
+    if _CUDA is not None:
+        return _CUDA
     try:
         add_nvidia_dlls()
         import ctranslate2
-        return ctranslate2.get_cuda_device_count() > 0
+        _CUDA = ctranslate2.get_cuda_device_count() > 0
+        if _CUDA and sys.platform == "win32":
+            import ctypes
+            ctypes.WinDLL("cublas64_12.dll")        # raises OSError without the GPU add-on
     except Exception:
-        return False
+        _CUDA = False
+    return _CUDA
 
 
 def resolve_device_and_model(device: str, model: str) -> tuple[str, str]:

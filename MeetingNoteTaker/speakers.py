@@ -39,6 +39,13 @@ EMB_FILE, EMB_SHA = MODELS / "speaker-embedding.onnx", \
 
 SR16 = 16000
 THREADS = max(1, (os.cpu_count() or 4) // 2)
+
+
+def _threads() -> int:
+    """V2.5: Quiet (default) uses a few cores so the fan stays calm after meetings."""
+    if cfg.load_settings().get("ai_load", "quiet") == "quiet":
+        return max(2, min(4, (os.cpu_count() or 4) // 4))
+    return THREADS
 # V1.6.2: sherpa-onnx clustering threshold - LARGER means FEWER speakers.
 # 0.33 split one person into 20-30 "speakers" on 30-minute Teams calls.
 DEFAULT_THRESHOLD = 0.5
@@ -104,15 +111,15 @@ class SpeakerTool:
         import sherpa_onnx
         self.so, self.threshold = sherpa_onnx, threshold
         self.extractor = sherpa_onnx.SpeakerEmbeddingExtractor(
-            sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(EMB_FILE), num_threads=THREADS))
+            sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(EMB_FILE), num_threads=_threads()))
 
     def diarize(self, audio: np.ndarray, num_speakers: int | None = None):
         so = self.so
         cfg_d = so.OfflineSpeakerDiarizationConfig(
             segmentation=so.OfflineSpeakerSegmentationModelConfig(
                 pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(SEG_FILE)),
-                num_threads=THREADS),
-            embedding=so.SpeakerEmbeddingExtractorConfig(model=str(EMB_FILE), num_threads=THREADS),
+                num_threads=_threads()),
+            embedding=so.SpeakerEmbeddingExtractorConfig(model=str(EMB_FILE), num_threads=_threads()),
             clustering=so.FastClusteringConfig(num_clusters=num_speakers or -1,
                                                threshold=self.threshold),
             min_duration_on=0.3, min_duration_off=0.5)

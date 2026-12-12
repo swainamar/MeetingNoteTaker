@@ -2,6 +2,36 @@
 
 All notable changes to Meeting Note-Taker.
 
+## [2.5] - 2026-12-11
+
+### Added
+- **Full download with everything inside.** `MeetingNoteTaker-2.5-win64-full.zip` contains the
+  offline AI model, the speech model and the speaker models. Extract it and start the app:
+  nothing is downloaded or installed, so it also works on networks that block downloads.
+- **Fast AI model for ordinary PCs.** Qwen3-1.7B (1.1 GB) writes notes about twice as fast as
+  Qwen3-4B. **Automatic** (the default) uses 4B on PCs with 12+ CPU threads and 16 GB RAM, and
+  1.7B on others. Choose in **Settings → Audio & AI → Offline AI model**.
+- **Quiet after meetings.** **CPU use after a meeting: Quiet** (the default) gives the AI and
+  speaker separation a few CPU cores at low priority in Windows efficiency mode, so the fan stays
+  calm and the PC stays usable. Choose **Fast** to use all cores.
+- **The AI model is offered on first start** (small ZIP only), downloaded in the background.
+- **Import model file…** in Settings, for PCs without internet access: copy the model file from
+  another PC or from IT. It is checked against its SHA-256 hash.
+
+### Changed
+- **Faster transcription without a GPU.** Auto-detect of languages no longer checks the language
+  of every 15-second piece when it is sure (it checks every third piece, and right away when an
+  unexpected script appears), and the CPU uses greedy decoding. Live transcription keeps up on
+  slower laptops, so less is left to do after **Stop**.
+
+### Fixed
+- **No notes on PCs with a proxy.** When Windows had a proxy set (`HTTP_PROXY`, common on company
+  PCs), requests to the built-in AI on 127.0.0.1 went to the proxy and the AI never answered.
+  Local requests (offline AI and Ollama) now never use a proxy.
+- **PCs with an NVIDIA card but without the GPU add-on** chose GPU mode, downloaded the large
+  speech model and then fell back to the CPU. They now use the CPU and the small model directly.
+- AI notes no longer contain "[BOOKMARK]" markers from the transcript.
+
 ## [2.4] - 2026-12-07
 
 ### Added

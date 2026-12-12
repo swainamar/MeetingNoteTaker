@@ -27,7 +27,7 @@
 - **Works with every meeting app.** It records the PC's sound and your microphone, so Teams, Zoom, Webex, Slack, Google Meet in a browser and any other call app all work. No bot joins the call.
 - **Transcription stays on your PC.** It uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and, for Odia and other Indian languages, [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat). Audio is never uploaded.
 - **Names the speakers.** Voices are separated with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). You name each voice once and later meetings recognise it.
-- **Writes the notes for you, offline.** A built-in AI ([Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) via [llama.cpp](https://github.com/ggml-org/llama.cpp)) runs on the CPU and writes a summary, decisions, risks and an action-item table. No internet, no account, nothing to install. The Claude API or a local [Ollama](https://ollama.com) model can be used instead, and AI notes can be turned off.
+- **Writes the notes for you, offline.** A built-in AI ([Qwen3-1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) or [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) via [llama.cpp](https://github.com/ggml-org/llama.cpp)) runs on the CPU and writes a summary, decisions, risks and an action-item table. No internet, no account, nothing to install. The Claude API or a local [Ollama](https://ollama.com) model can be used instead, and AI notes can be turned off.
 
 ## Features
 
@@ -60,12 +60,14 @@
 
 **Portable: no installation, no admin rights, no Python, no NVIDIA card needed.**
 
-1. **Download** `MeetingNoteTaker-2.3-win64.zip` (about 165 MB) from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**.
+1. **Download** from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**:
+   - `MeetingNoteTaker-2.5-win64-full.zip` (about 1.8 GB): **everything inside**. Nothing is downloaded later, so it also works on networks that block downloads. Recommended.
+   - `MeetingNoteTaker-2.5-win64.zip` (about 190 MB): downloads the speech model and the AI model (1.1 GB) on first use.
 2. **Extract it** to a folder of your own, for example `Documents\Meeting Note-Taker`. Right-click the ZIP and choose **Extract All**.
 3. **Double-click `MeetingNoteTaker.exe`.**
 4. **Keep it handy.** Right-click `MeetingNoteTaker.exe` and choose **Pin to taskbar** or **Pin to Start**. For a desktop icon, choose **Show more options → Send to → Desktop (create shortcut)**. Once pinned, it works like Word or Excel.
 
-On first use the app downloads the speech model once (about 480 MB on a normal PC), then works offline. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. The app is not code-signed.
+With the small ZIP, the app downloads the speech model (about 480 MB) and offers the AI model (1.1 GB) on first use, then works offline. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. The app is not code-signed.
 
 The [Installation guide](docs/INSTALL.md) covers GPU acceleration, Odia/Indian languages, AI notes and running from source.
 
@@ -78,7 +80,7 @@ The [Installation guide](docs/INSTALL.md) covers GPU acceleration, Odia/Indian l
 | Python | Not needed (bundled) | — |
 | RAM | 8 GB | 16 GB |
 | GPU | Not needed (runs on the CPU) | NVIDIA GPU with the free *GPU support* add-on, for faster transcription |
-| Disk | ~3.5 GB (app ~530 MB + speech model ~480 MB + offline AI model ~2.5 GB) | +5 GB for Odia/Indian languages, plus recordings: audio ~230 MB/hour, video ~100–300 MB/hour |
+| Disk | ~2.2 GB (app ~530 MB + speech model ~480 MB + offline AI model 1.1 GB); +2.5 GB for the optional larger AI model | +5 GB for Odia/Indian languages, plus recordings: audio ~230 MB/hour, video ~100–300 MB/hour |
 
 ## How it works
 

@@ -84,12 +84,15 @@ The video starts when you choose the screen, and the offset is applied automatic
 
 **No notes were written**
 - **AI notes are off:** turn on **Write the summary, minutes and action items automatically** in **Settings → Audio & AI → AI meeting notes**, then click **✨ Write notes** on the Meetings page.
-- **Offline AI model not downloaded:** click **Download AI model (2.5 GB)** in the same section. The download resumes if it is interrupted.
+- **Offline AI model not downloaded:** use the Full ZIP, or click **Download** in the same section (the download resumes if it is interrupted). On a network that blocks downloads, get the `.gguf` file from IT or another PC and click **Import model file…**.
 - **Claude API chosen but no key:** set `ANTHROPIC_API_KEY`, or choose the built-in offline AI.
 - **Action items tab is empty:** check the notes contain an *Action items* table. Then use **✨ Write notes** with the Executive Minutes template.
 
 **Offline AI is slow**
-It runs on the CPU and uses most cores while it writes. A 30-minute meeting takes about 1–3 minutes on a modern laptop and longer on older PCs; the dashboard shows the progress. Close heavy apps, or set `MNT_AI_THREADS` to use fewer cores.
+It runs on the CPU. Choose **Settings → Audio & AI → Offline AI model → Fast** (Qwen3-1.7B, about twice as fast). **CPU use after a meeting → Fast** uses all cores and finishes sooner, but the fan gets louder. You can keep working meanwhile; the dashboard shows the progress.
+
+**The fan is loud after a meeting**
+Set **CPU use after a meeting** to **Quiet** (the default from 2.5). The AI and speaker separation then use a few cores at low priority in Windows efficiency mode. It takes a little longer.
 
 ## FAQ
 
