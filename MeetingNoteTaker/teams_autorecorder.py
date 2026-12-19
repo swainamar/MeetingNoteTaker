@@ -29,6 +29,7 @@ except ImportError:
 import indic_asr
 import live_notes as ln
 import mic_users
+import priority
 import meeting_notes as mn
 import settings as cfg
 import speakers
@@ -212,6 +213,12 @@ class Processor:
         self._bump(1)
         self.jobs.put(("notes", folder, title, date, None, template_key, on_complete))
 
+    def _wait_turn(self):
+        """V2.6: earlier meetings wait while a new meeting is being recorded."""
+        before = self.stage
+        if priority.wait_turn(on_wait=lambda: setattr(self, "stage", "Waiting for the recording to end")):
+            self.stage = before
+
     def _notice(self, text: str):
         try:
             print(text)
@@ -251,6 +258,7 @@ class Processor:
         while True:
             kind, folder, title, date, live, template_key, on_complete = self.jobs.get()
             self.current_folder = folder
+            self._wait_turn()
             s = self.settings_getter()
             my_name = s.get("my_name", "Me") or "Me"
             try:
@@ -278,6 +286,7 @@ class Processor:
                     continue
 
                 self.stage = "Transcribing"
+                self._wait_turn()
                 if live and not s.get("final_pass", False):
                     live.finish()
                     transcript = live.text()
@@ -292,6 +301,7 @@ class Processor:
                                                auto_languages=s.get("auto_languages") or [])
 
                 if s.get("speakers_enabled", True):
+                    self._wait_turn()
                     self.stage = "Separating speakers"
                     try:
                         transcript = speakers.identify(
@@ -308,6 +318,7 @@ class Processor:
                     (folder / "transcript.md").write_text(transcript, encoding="utf-8")
 
                 if s.get("ai_enabled", True):
+                    self._wait_turn()
                     self._notes(folder, transcript, title, date, template_key, s)
                 print(f"Finished: {folder}")
             except Exception:
@@ -328,7 +339,13 @@ class Processor:
                "folder": self.current_folder,
                "event": threading.Event(), "result": None}
         self.requests.put(req)
-        if not req["event"].wait(timeout=600):
+        # V2.6: the window shows this question only when no recording runs, and the
+        # 10 minutes to answer count only from then.
+        left = 600.0
+        while left > 0 and not req["event"].wait(timeout=1.0):
+            if not priority.recording():
+                left -= 1.0
+        if not req["event"].is_set():
             print("No names given within 10 minutes; using saved voices / Speaker N.")
         return req["result"]
 

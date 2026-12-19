@@ -347,6 +347,8 @@ class Runner:
         crash_guard.end_with_app(self.proc)
         if mode == "quiet":
             make_quiet(self.proc.pid)
+        import priority                                     # V2.6: lowest priority while recording
+        priority.register(self.proc, 0x4000 if mode == "quiet" else 0x20)
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
@@ -384,6 +386,9 @@ class Runner:
 
     def stop(self):
         p, self.proc = self.proc, None
+        if p:
+            import priority
+            priority.unregister(p)
         if p and p.poll() is None:
             p.terminate()
             try:
@@ -438,14 +443,29 @@ def write_notes(transcript: str, build_prompt, progress=None) -> str:
             parts = _chunks(transcript, CHUNK_CHARS)
             notes = []
             for i, part in enumerate(parts, 1):
+                _wait_for_recording(say, llm)
                 say(f"Offline AI: reading part {i} of {len(parts)}...")
                 clean = part.replace("<", "‹").replace(">", "›")
                 notes.append(f"### Part {i} of {len(parts)}\n" +
                              llm.chat(CHUNK_PROMPT.format(i=i, n=len(parts), text=clean), max_tokens=900))
             text = ("(Condensed notes of a long meeting, part by part in time order.)\n\n"
                     + "\n\n".join(notes))
+        _wait_for_recording(say, llm)
         say("Offline AI: writing the meeting notes...")
         return _clean(llm.chat(build_prompt(text)))
+
+
+def _wait_for_recording(say, llm: "Runner"):
+    """V2.6: between two AI steps, wait while a new meeting is being recorded. The AI is
+    closed meanwhile (frees its 1-3 GB of memory) and started again afterwards."""
+    import priority
+    if not priority.must_wait():
+        return
+    say("Offline AI: waiting for the recording to end...")
+    llm.stop()
+    priority.wait_turn()
+    say("Offline AI: recording ended, carrying on...")
+    llm.start()
 
 
 # --------------------------------------------------------------------------- CLI

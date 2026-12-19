@@ -442,6 +442,12 @@ class SettingsDialog:
         ttk.Combobox(f, textvariable=self.v_ai_load, values=list(local_ai.LOAD_CHOICES.values()),
                      state="readonly", width=52).grid(row=r, column=1, sticky="w", pady=4)
         r += 1
+        # V2.6: earlier meetings wait while a new one is recorded, unless you allow it here
+        self.v_proc_meet = tk.BooleanVar(value=self.current.get("process_during_meetings", False))
+        ttk.Checkbutton(f, text="Process earlier meetings during a recording (lowest priority; "
+                                "off = wait until the recording ends)", style="TCheckbutton",
+                        variable=self.v_proc_meet).grid(row=r, column=0, columnspan=2, sticky="w", pady=3)
+        r += 1
         ai_row = ttk.Frame(f)
         ai_row.grid(row=r, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.lbl_ai = ttk.Label(ai_row, text=local_ai.status_text(), style="Muted.TLabel")
@@ -660,6 +666,7 @@ class SettingsDialog:
                              "auto"),
             "ai_load": next((k for k, v in local_ai.LOAD_CHOICES.items() if v == self.v_ai_load.get()),
                             "quiet"),
+            "process_during_meetings": bool(self.v_proc_meet.get()),
             "claude_model": self.v_claude.get().strip() or "claude-sonnet-4-5",
             "ollama_model": self.v_ollama.get().strip(),
             "audio_retention_days": _int(self.v_ret_audio.get()),

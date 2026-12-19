@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows)](#requirements)
 [![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/windows/)
-[![Version](https://img.shields.io/badge/version-2.5-2563EB)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.6-2563EB)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Quick start](#quick-start) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md)
@@ -61,8 +61,8 @@
 **Portable: no installation, no admin rights, no Python, no NVIDIA card needed.**
 
 1. **Download** from **[Releases](https://github.com/swainamar/MeetingNoteTaker/releases/latest)**:
-   - `MeetingNoteTaker-2.5-win64-full.zip` (about 1.8 GB): **everything inside**. Nothing is downloaded later, so it also works on networks that block downloads. Recommended.
-   - `MeetingNoteTaker-2.5-win64.zip` (about 190 MB): downloads the speech model and the AI model (1.1 GB) on first use.
+   - `MeetingNoteTaker-2.6-win64-full.zip` (about 1.8 GB): **everything inside**. Nothing is downloaded later, so it also works on networks that block downloads. Recommended.
+   - `MeetingNoteTaker-2.6-win64.zip` (about 190 MB): downloads the speech model and the AI model (1.1 GB) on first use.
 2. **Extract it** to a folder of your own, for example `Documents\Meeting Note-Taker`. Right-click the ZIP and choose **Extract All**.
 3. **Double-click `MeetingNoteTaker.exe`.**
 4. **Keep it handy.** Right-click `MeetingNoteTaker.exe` and choose **Pin to taskbar** or **Pin to Start**. For a desktop icon, choose **Show more options → Send to → Desktop (create shortcut)**. Once pinned, it works like Word or Excel.

@@ -19,6 +19,7 @@ from tkinter import simpledialog
 import numpy as np
 
 import meeting_notes as mn
+import priority
 import settings as cfg
 
 SR = mn.SAMPLE_RATE
@@ -84,6 +85,7 @@ class LiveTranscriber:
         self.bookmarks = []                      # [{"time": sec, "note": str}]
         self.version = 0                         # bumps on every new line or bookmark
         self.stop_evt, self.cancelled = threading.Event(), False
+        self.background = False                  # V2.6: its recording has ended
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -143,6 +145,11 @@ class LiveTranscriber:
                 else:
                     out.append(f"[{stamp(b)}] {who}: {txt}")
             return "\n".join(out), total
+
+    def recording_ended(self):
+        """V2.6: from now on this is catch-up work for a finished meeting, so it pauses
+        while a new meeting is being recorded."""
+        self.background = True
 
     def finish(self):
         """Transcribe whatever is left and stop (blocks until done)."""
@@ -248,6 +255,8 @@ class LiveTranscriber:
 
     def _loop(self):
         while True:
+            if self.background:
+                priority.wait_turn(cancel=self.stop_evt)
             final = self.stop_evt.is_set()
             if self.cancelled:
                 return

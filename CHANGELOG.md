@@ -2,6 +2,28 @@
 
 All notable changes to Meeting Note-Taker.
 
+## [2.6] - 2026-12-19
+
+### Added
+- **Back-to-back meetings.** If you press **Stop** while the call goes on, a popup asks
+  "Record the next meeting?" about 45 seconds later. Before, the rest of the call was ignored.
+- **⏭ Next meeting** button, in the main window and the compact recorder. It saves the
+  current meeting and starts recording the next one straight away, with the same screen
+  choice and the same auto-stop setting.
+- **Settings → Audio & AI → Process earlier meetings during a recording** (off by default).
+
+### Changed
+- **The recording always comes first.** While a meeting is being recorded, the work left over
+  from earlier meetings (finishing the transcript, naming speakers, writing AI notes, joining the
+  screen video) waits, and carries on by itself when the recording stops. The offline AI is
+  closed while it waits, which frees 1-3 GB of memory, and drops to the lowest CPU priority if
+  a recording starts while it is busy.
+- **Start is never blocked.** You can start a new recording at once, while the last one is
+  still being saved.
+- **"Who was speaking?"** for an earlier meeting is no longer shown during a recording (where
+  it took the focus and could show up in a screen share). It is shown when the recording ends,
+  and the 10 minutes to answer count from then.
+
 ## [2.5] - 2026-12-11
 
 ### Added

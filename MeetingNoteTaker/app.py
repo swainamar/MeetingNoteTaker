@@ -33,6 +33,7 @@ import enterprise as ent
 import indic_asr
 import live_notes as ln
 import meeting_notes as mn
+import priority
 import settings as cfg
 import speakers
 import theme
@@ -42,7 +43,7 @@ import ui_dialogs as ui
 from teams_autorecorder import (END_AFTER_S, MEETING_APPS, MIN_KEEP_S, START_AFTER_S,
                                 Processor, Recorder, meeting_in_call)
 
-VERSION = "2.5"
+VERSION = "2.6"
 APP_NAME = "Meeting Note-Taker"
 DEFAULT_TITLES = ("", "Meeting")
 MODES = ("🎙  Audio only", "🖥  Audio + screen")
@@ -153,6 +154,7 @@ class MiniRecorder:
         for key, text, cmd in (("start", "●", lambda: app.start(auto=False)),
                                ("pause", "❚❚", app.toggle_pause),
                                ("stop", "■", lambda: app.stop("stopped by you")),
+                               ("next", "⏭", app.next_meeting),
                                ("pin", "★", app.pin_moment),
                                ("expand", "⤢", app.exit_compact)):
             b = tk.Label(f, text=text, bg=theme.C["sidebar"], fg="#FFFFFF", cursor="hand2",
@@ -187,6 +189,7 @@ class MiniRecorder:
         self.buttons["start"].config(fg=off if recording else theme.C["danger"])
         self.buttons["pause"].config(fg=on if recording else off, text="▶" if paused else "❚❚")
         self.buttons["stop"].config(fg=on if recording else off)
+        self.buttons["next"].config(fg=on if recording else off)
         self.buttons["pin"].config(fg=on if recording else off)
 
     def destroy(self):
@@ -198,6 +201,7 @@ class MiniRecorder:
 
 CALL_MODES = {"ask": "Ask me (popup)", "auto": "Record automatically", "off": "Do nothing"}
 STOP_ASK_S = 30        # V2.4: the "call ended" popup stops the recording after this long
+NEXT_ASK_S = 45        # V2.6: after you stop during a call, ask about the next meeting this much later
 
 
 class CallPrompt:
@@ -225,6 +229,11 @@ class CallPrompt:
             title = f"{call} call detected"
             text = "Record this meeting? You get the transcript, notes and action items."
             yes, no = "\u25cf  Start recording", "Not this call"
+        elif kind == "next":                            # V2.6: back-to-back meetings
+            title = f"Still in a {call} call"
+            text = ("Record the next meeting? The last one is saved; its notes are written "
+                    "after this recording ends.")
+            yes, no = "\u25cf  Record next meeting", "Not now"
         else:
             title = f"The {call} call seems to have ended"
             text = "Stop the recording and write the notes?"
@@ -281,12 +290,15 @@ class CallPrompt:
         self.app.audit("call_prompt_answered", answer="yes", kind=self.kind, app=self.call)
         if self.kind == "start":
             self.app.start(auto=True)
+        elif self.kind == "next":
+            self.app.title_var.set("Meeting")           # not the last meeting's title
+            self.app.start(auto=True)
         else:
             self.app.stop("call ended")
 
     def _no(self):
         self.close()
-        if self.kind == "start":
+        if self.kind in ("start", "next"):
             self.app.skip_this_call = True
             self.app.flash(f"Not recording this {self.call} call. Click Start recording if you change your mind.")
         else:
@@ -341,10 +353,12 @@ class App:
                               on_finished=lambda _f: self.later(self.refresh_data),
                               on_notice=lambda t: self.later(lambda: self.flash(t)))
         self.rec: Recorder | None = None
-        self.stopping = False
+        self.stopping = 0                             # V2.6: recordings still being saved
         self.started_at = None
         self.auto_started = False
         self.skip_this_call = False
+        self.next_call = False                        # V2.6: stopped by you, call still on
+        self.next_ask_at = 0.0
         self.call_prompt: CallPrompt | None = None    # V2.4: start/stop popup
         self.call_seen = False                        # V2.4: this recording had a detected call
         self.last_call = None
@@ -551,8 +565,10 @@ class App:
         self.btn_pause = ttk.Button(self.rec_box, text="❚❚  Pause", command=self.toggle_pause, width=-9)
         self.btn_stop = ttk.Button(self.rec_box, text="■  Stop", style="Danger.TButton", width=-7,
                                    command=lambda: self.stop("stopped by you"))
+        self.btn_next = ttk.Button(self.rec_box, text="⏭  Next meeting", command=self.next_meeting,
+                                   width=-14)
         self.btn_pin = ttk.Button(self.rec_box, text="★  Pin", command=self.pin_moment, width=-6)
-        for b in (self.btn_pause, self.btn_stop, self.btn_pin):
+        for b in (self.btn_pause, self.btn_stop, self.btn_next, self.btn_pin):
             b.pack(side="left", padx=3)
         self.mic_on = tk.BooleanVar(value=self.s.get("mic_on", True))
         self.btn_mic = ttk.Button(right, text="", command=self.toggle_mic, width=-10)
@@ -1031,9 +1047,10 @@ class App:
         self.root.lift()
 
     # ---------------------------------------------------------------- actions
-    def start(self, auto: bool):
-        if self.rec or self.stopping:
+    def start(self, auto: bool, screen_target: dict | None = None):
+        if self.rec:                    # V2.6: a recording still being saved does not block
             return
+        self.next_call = False
         now = dt.datetime.now()
         if auto and self.app_now and self.title_var.get() in DEFAULT_TITLES + (self.auto_title,):
             self.auto_title = f"{self.app_now} call"
@@ -1069,8 +1086,11 @@ class App:
         self.rec.screen = None
         self.rec.screen_pending = False
         self.rec.t0 = time.monotonic()
+        priority.set_recording(True)
         if self.s.get("screen_record", False):
-            if self.s.get("screen_ask", True):
+            if screen_target:                           # V2.6: next meeting, same screen
+                self._start_screen(self.rec, self._target_now(screen_target) or screen_target)
+            elif self.s.get("screen_ask", True):
                 self._ask_screen_for(self.rec)          # audio keeps recording meanwhile
             else:
                 target = self._target_now(self._saved_target())
@@ -1275,10 +1295,15 @@ class App:
         self.refresh()
 
     def stop(self, reason: str):
-        if not self.rec or self.stopping:
+        if not self.rec:
             return
-        self.stopping = True
+        self.stopping += 1
         rec, self.rec = self.rec, None
+        priority.set_recording(False)
+        if reason == "stopped by you" and self.app_now:
+            # V2.6: you stopped but the call goes on (back-to-back meetings): ask about
+            # the next meeting a little later instead of ignoring the rest of this call.
+            self.next_call, self.next_ask_at = True, time.monotonic() + NEXT_ASK_S
         if self.call_prompt:
             self.call_prompt.close()
         auto_started = self.auto_started
@@ -1289,15 +1314,38 @@ class App:
 
         def finish_stop():
             rec.stop()
+            if rec.live:
+                rec.live.recording_ended()          # V2.6: catch-up yields to a new recording
             if getattr(rec, "screen", None):
                 rec.screen.stop()
             self.later(lambda: self._after_stop(rec, reason, auto_started, title, started_str, tpl_key))
         threading.Thread(target=finish_stop, daemon=True).start()
 
+    def next_meeting(self):
+        """V2.6: end this meeting and start recording the next one straight away
+        (back-to-back meetings). The first one is processed after the second ends."""
+        rec = self.rec
+        if not rec:
+            return
+        auto = self.auto_started
+        target = None
+        if getattr(rec, "screen", None):
+            target = ent.read_meta(rec.folder).get("screen_target")
+        self.stop("next meeting")
+        if self.app_now:
+            self.auto_title = f"{self.app_now} call"
+            self.title_var.set(self.auto_title)
+        else:
+            self.title_var.set("Meeting")
+        self.start(auto=False, screen_target=target)
+        if self.rec:
+            self.auto_started = auto
+            self.audit("next_meeting_started", meeting=self.rec.folder.name, previous=rec.folder.name)
+            self.flash("Saved the last meeting. Recording the next one; "
+                       "the last one's notes are written after this recording ends.")
+
     def _after_stop(self, rec: Recorder, reason, auto_started, title, started_str, tpl_key):
-        self.stopping = False
-        if reason == "stopped by you" and auto_started and meeting_in_call(self.watch):
-            self.skip_this_call = True
+        self.stopping = max(0, self.stopping - 1)
         if rec.errors:
             messagebox.showerror(APP_NAME, "Recording problem:\n" + "\n".join(rec.errors), parent=self.root)
         if rec.seconds < MIN_KEEP_S:
@@ -1310,11 +1358,12 @@ class App:
             ent.write_meta(rec.folder, title=title, seconds=round(rec.seconds, 1),
                            ended=dt.datetime.now().isoformat(timespec="seconds"))
             self.audit("recording_stopped", meeting=rec.folder.name, seconds=round(rec.seconds), reason=reason)
-            self.live_panel.ended()
+            if not self.rec:                        # V2.6: not the next meeting's panel
+                self.live_panel.ended()
             if getattr(rec, "screen", None):
                 self._finish_video(rec.screen, rec.folder)
             self.proc.add(rec.folder, title, started_str, rec.live, template_key=tpl_key)
-        if self.title_var.get() == self.auto_title:
+        if not self.rec and self.title_var.get() == self.auto_title:
             self.title_var.set("Meeting")
         self.refresh_data()
         self.refresh()
@@ -1323,6 +1372,7 @@ class App:
         """Join the screen segments with the call audio in the background
         (several sources: one combined video or one video per source)."""
         def work():
+            priority.wait_turn()                    # V2.6: not during a new recording
             outs = sr.finalize()
             if outs:
                 ent.write_meta(folder, video=outs[0].name, videos=[o.name for o in outs])
@@ -1375,11 +1425,14 @@ class App:
             self.on_s, self.off_s = (self.on_s + 1, 0) if in_call else (0, self.off_s + 1)
             if self.off_s >= END_AFTER_S:
                 self.skip_this_call = False
+                self.next_call = False
+            priority.set_recording(bool(self.rec))
+            priority.set_allow_during_meetings(self.s.get("process_during_meetings", False))
             if self.rec and in_call:
                 self.call_seen = True
             self._call_check(in_call)
             self.live_panel.tick(recording=bool(self.rec))
-            while not self.proc.requests.empty():
+            while not self.rec and not self.proc.requests.empty():   # V2.6: not during a recording
                 self._show_name_dialog(self.proc.requests.get())
             if time.monotonic() - self.last_retention > RETENTION_EVERY_S:
                 self._run_retention()
@@ -1395,16 +1448,21 @@ class App:
         if p and not p.alive():
             p = self.call_prompt = None
         if p:                                       # close a popup that no longer applies
-            if p.kind == "start" and (self.rec or self.off_s >= END_AFTER_S):
+            if p.kind in ("start", "next") and (self.rec or self.off_s >= END_AFTER_S):
                 p.close()
             elif p.kind == "stop" and (not self.rec or in_call):
                 p.close()                           # the call came back (e.g. a reconnect)
             return
-        if mode == "off" or self.stopping:
+        if mode == "off":
             return
         call = self.last_call or "meeting"
         if not self.rec and not self.skip_this_call and self.on_s >= START_AFTER_S:
-            if mode == "auto":
+            if self.next_call:                      # V2.6: you stopped, the call goes on
+                if time.monotonic() >= self.next_ask_at:
+                    self.next_call = False
+                    self.call_prompt = CallPrompt(self, "next", call)
+                    self.audit("call_detected", app=call, after_stop=True)
+            elif mode == "auto":
                 self.start(auto=True)
             else:
                 self.call_prompt = CallPrompt(self, "start", call)
@@ -1435,8 +1493,8 @@ class App:
 
     def refresh(self, in_call: bool | None = None):
         rec = self.rec
-        if self.stopping:
-            pill = ("Stopping…", "warning")
+        if self.stopping and not rec:
+            pill = ("Saving…", "warning")
         elif rec and rec.paused.is_set():
             pill = ("❚❚  Paused", "warning")
         elif rec:
@@ -1456,15 +1514,15 @@ class App:
             timer = f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
         self.timer.config(text=timer)
 
-        active = bool(rec) and not self.stopping
-        want_rec = bool(rec or self.stopping)
+        active = bool(rec)
+        want_rec = bool(rec)
         if want_rec != self._controls_rec:
             self._controls_rec = want_rec
             (self.idle_box if want_rec else self.rec_box).pack_forget()
             (self.rec_box if want_rec else self.idle_box).pack(side="left", before=self.btn_mic)
-        self.btn_start.state(["disabled"] if (rec or self.stopping) else ["!disabled"])
-        self.cmb_mode.state(["disabled"] if (rec or self.stopping) else ["!disabled", "readonly"])
-        for b in (self.btn_pause, self.btn_stop, self.btn_pin):
+        self.btn_start.state(["disabled"] if rec else ["!disabled"])
+        self.cmb_mode.state(["disabled"] if rec else ["!disabled", "readonly"])
+        for b in (self.btn_pause, self.btn_stop, self.btn_next, self.btn_pin):
             b.state(["!disabled"] if active else ["disabled"])
         self.btn_pause.config(text="▶  Resume" if rec and rec.paused.is_set() else "❚❚  Pause")
         self.btn_mic.config(text="🎤  Mic on" if self.mic_on.get() else "🔇  Mic off")
@@ -1487,6 +1545,8 @@ class App:
             bits.append("Odia needs the Indic pack: run 'Install Indic Languages (Odia).bat'.")
         if self.proc.pending:
             bits.append(f"Processing {self.proc.pending} meeting(s): {self.proc.stage or 'queued'}…")
+        if rec and not self.proc.requests.empty():
+            bits.append("Speaker names for an earlier meeting will be asked after this recording.")
         self.lbl_info.config(text="\n".join(bits))
         if self.mini:
             self.mini.update(pill[0], pill[1], timer, 0.0, active, bool(rec and rec.paused.is_set()))

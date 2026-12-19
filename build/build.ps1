@@ -24,7 +24,7 @@ param(
     [switch]$SkipPackages # keep the packages already in the runtime (faster re-build)
 )
 $ErrorActionPreference = 'Stop'
-$Version = '2.5'
+$Version = '2.6'
 $Root = Split-Path -Parent $PSScriptRoot
 $App = Join-Path $Root 'MeetingNoteTaker'
 $Runtime = Join-Path $App 'runtime'
